@@ -25,10 +25,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.felix021.puff.ui.component.AppDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +51,25 @@ import com.felix021.puff.R
 fun TabsScreen(controller: BrowserController) {
     val tabs by controller.tabManager.tabs.collectAsState()
     val currentId by controller.tabManager.currentId.collectAsState()
+    var confirmCloseAll by remember { mutableStateOf(false) }
+
+    if (confirmCloseAll) {
+        AppDialog(
+            onDismissRequest = { confirmCloseAll = false },
+            title = { Text(stringResource(R.string.tabs_close_all)) },
+            text = { Text(stringResource(R.string.tabs_close_all_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCloseAll = false
+                    controller.tabManager.closeAll()
+                    controller.screen.value = Screen.Browser
+                }) { Text(stringResource(R.string.tabs_close_all)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCloseAll = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -56,6 +81,12 @@ fun TabsScreen(controller: BrowserController) {
                     }
                 },
                 actions = {
+                    IconButton(
+                        enabled = tabs.size > 1,
+                        onClick = { confirmCloseAll = true },
+                    ) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.tabs_close_all))
+                    }
                     IconButton(onClick = {
                         controller.tabManager.newTab()
                         controller.screen.value = Screen.Browser

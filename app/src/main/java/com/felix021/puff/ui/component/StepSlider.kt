@@ -39,13 +39,18 @@ fun StepSlider(
     modifier: Modifier = Modifier,
     range: IntRange = 50..200,
     step: Int = 5,
+    /** 拖动结束（或点 +/-）时回调，用于「松手才落盘」 */
+    onValueChangeFinished: () -> Unit = {},
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.surfaceVariant
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             enabled = value - step >= range.first,
-            onClick = { onValueChange((value - step).coerceIn(range.first, range.last)) },
+            onClick = {
+                onValueChange((value - step).coerceIn(range.first, range.last))
+                onValueChangeFinished()
+            },
         ) {
             Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.zoom_decrease))
         }
@@ -63,6 +68,7 @@ fun StepSlider(
                 onValueChange = {
                     onValueChange(((it / step).roundToInt() * step).coerceIn(range.first, range.last))
                 },
+                onValueChangeFinished = onValueChangeFinished,
                 valueRange = range.first.toFloat()..range.last.toFloat(),
                 modifier = Modifier.matchParentSize(),
                 thumb = { TriangleThumb(activeColor) },
@@ -74,7 +80,10 @@ fun StepSlider(
         }
         IconButton(
             enabled = value + step <= range.last,
-            onClick = { onValueChange((value + step).coerceIn(range.first, range.last)) },
+            onClick = {
+                onValueChange((value + step).coerceIn(range.first, range.last))
+                onValueChangeFinished()
+            },
         ) {
             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.zoom_increase))
         }

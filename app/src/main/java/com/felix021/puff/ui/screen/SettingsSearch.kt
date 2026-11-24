@@ -66,6 +66,10 @@ internal val SETTINGS_ENTRIES: List<SearchEntry> = listOf(
     // 一级页 · 网站
     SearchEntry("s.desktop_default", R.string.settings_desktop_default, "新标签默认用桌面版 UA 打开", listOf("桌面", "desktop", "电脑版", "PC", "默认UA", "响应式"), null),
     SearchEntry("s.ua", R.string.settings_ua, "浏览器标识字符串，可伪装机型或用自定义预设", listOf("ua", "user-agent", "伪装", "浏览器标识", "agent", "机型", "iPhone", "自定义UA", "预设"), null),
+    SearchEntry("s.https_only", R.string.settings_https_only, "http 地址自动升级为加密连接", listOf("https", "加密", "安全", "ssl", "仅https", "升级", "secure"), null),
+    SearchEntry("s.mixed_content", R.string.settings_mixed_content, "HTTPS 页面是否允许加载 HTTP 资源", listOf("混合内容", "mixed content", "http", "不安全", "降级", "图片不显示"), null),
+    SearchEntry("s.third_party_cookie", R.string.settings_third_party_cookie, "是否允许跨站 Cookie", listOf("第三方", "cookie", "跟踪", "tracking", "隐私", "privacy", "跨站"), null),
+    SearchEntry("s.clear_on_exit", R.string.settings_clear_on_exit, "退出浏览器时自动清理数据", listOf("退出", "清理", "exit", "自动清理", "无痕", "incognito", "隐私"), null),
     // 一级页 · 更多（入口）
     SearchEntry("s.adblock", R.string.entry_adblock, "广告拦截总开关、规则更新与白名单", listOf("广告", "adblock", "弹窗", "popup", "tracking", "跟踪", "拦截", "去广告", "easylist"), null),
     SearchEntry("s.proxy", R.string.entry_proxy, "代理出口、分流规则与规则导入", listOf("代理", "proxy", "vpn", "翻墙", "gfw", "科学上网", "节点", "分流", "规则"), null),

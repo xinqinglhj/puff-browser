@@ -27,8 +27,48 @@
 - CDP 远程调试默认关（安全纵深），`am start --ez remote_debug true` 临时开启
 - 下载链路 e2e：本机起 `python3 -m http.server` + `adb reverse tcp:PORT tcp:PORT`，页面放 `<a download>` 真实触发下载监听
 
+## 模拟器验收注意（Pixel_XL_API_28 / 无真机时）
+
+- 截图 1080 宽 → 设备 1440 宽，点击坐标要乘 4/3；页面滚动/弹窗出现后位置会变，每次先截图再算坐标
+- 系统 WebView 是 Chromium 69：`requestFullscreen` 无前缀不可用，页面要兜底 `webkitRequestFullscreen`；`adb shell input text` 输入 URL 会丢 `:` 和 `//`，分段输入后点 IME 的 Go（实机可用 AdbIME 广播）
+- 无定位提供者、无摄像头/麦克风：定位永远无 fix，`getUserMedia` 返回 `NotReadableError`——只验证「授权弹窗→允许/拒绝→页面收到回调」，结果本身是环境限制
+- **DownloadManager 要求网络为 VALIDATED**：模拟器若连不上外网（`dumpsys connectivity` 里 `everValidated{false}`），
+  所有下载任务永久停在 pending，连系统自带 Gboard 的下载也一样。离线跑通下载的办法（仅测试环境）：
+  本机起一个恒返回 204 的小服务 + `adb reverse tcp:2040 tcp:2040`，把 `captive_portal_http_url` 指过去并关掉 HTTPS 探测，重连 Wi-Fi 触发重新校验：
+  ```sh
+  settings put global captive_portal_http_url 'http://127.0.0.1:2040/generate_204'
+  settings put global captive_portal_use_https 0
+  svc wifi disable; svc wifi enable   # 等 10s 后 everValidated{true}
+  # 测完还原
+  settings delete global captive_portal_http_url
+  settings delete global captive_portal_use_https
+  ```
+- `adb root` 重启 adbd 会**清空所有 reverse 转发**，之前 `adb reverse --list` 为空时先补回来（下载/本地页面全走 reverse）
+- 失败的 TLS 导航（如 https 打 400/断连）后，模拟器 WebView 有时「JS 在跑但画面全白」，force-stop 重启应用即恢复，不是应用渲染 bug
+- 验收 HTTPS-only 回退时，看本机 http.server 日志最直接：升级请求是 TLS ClientHello 被当 HTTP 解析 → `code 400, message Bad request version`，
+  随后紧跟一条正常 `GET ... 200/304` 即回退成功（页面 console 的 `location.protocol` 也可从 logcat 的 `PuffJS` 看到）
+
 ## 验收清单（UI 改动）
 
 1. uiautomator dump 量化关键 bounds（如对话框「内容底→按钮顶」间隙，正常=textPadding）
 2. 长短两种内容状态各看一遍（短内容是否被撑大、长内容是否可滚到底）
 3. 像素取样确认视觉特征（滚动条/高亮/颜色联动）
+4. 每一步截图存 `test-evidence/<日期>-<改动>/`，交付时列路径
+
+## 浏览器能力回归点
+
+用 `python3 -m http.server` + `adb reverse` 起本地页面，逐项验证：
+
+- **文件上传**：`<input type=file>` 点击 → 系统选择器出现 → 选文件后页面 `files[0].name` 正确
+- **全屏视频**：`video.requestFullscreen()` → 横屏全屏且系统状态栏隐藏，返回键退出全屏并恢复竖屏
+- **摄像头/麦克风/定位**：`getUserMedia` / `geolocation.getCurrentPosition` 首次触发系统授权弹窗；
+  允许后出画面/坐标，拒绝后页面收到 error 回调（不可静默挂起）
+- **页面内查找**：菜单「页面内查找」输入词 → 高亮首个命中，上一处/下一处可循环
+- **停止/分享/外部打开**：慢页面（http.server 挂大文件）点停止立即结束；分享拉起系统分享面板；
+  外部打开拉起浏览器 chooser
+- **HTTPS-only**：开启后访问 http:// 站点地址栏应变 https；https 不可用时应自动回退 http 并正常加载（只回退一次）
+- **退出清理**：开启「退出时清理」→ 退出应用 → `run-as <pkg> ls shared_prefs` 与 WebView 数据目录应无残留
+- **标签上限**：页面脚本循环 `window.open` → 最多 30 个标签并提示；无手势弹窗被直接拒绝
+- **下载提示**：代理/SS 模式下点下载 → Toast「系统下载不走代理」，下载本身仍尝试进行
+- **SS 互通**：对真实 shadowsocks-libev 服务端（aes-256-gcm / chacha20-ietf-poly1305）建连，
+  能正常出网——长度块必须 AEAD 加密（`SsCipher.seal` 分帧），旧版明文长度前缀会被服务端断开

@@ -47,13 +47,148 @@ class TabManager(
     val webViews = HashMap<String, WebView>()
     var webContainer: FrameLayout? = null
 
+    /** 各标签的 JS 桥 nonce（每次主文档导航轮换） */
+    private val nonces = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** 各标签当前主文档 host：子资源白名单判断必须按所属标签取，避免后台标签串味 */
+    private val pageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** 当前已 resume 的 WebView，避免重复 onResume/onPause */
+    private var resumedWv: WebView? = null
+
+    /** 历史去重节流：同一标签同 URL 短时间只记一次（onPageFinished 与 doUpdateVisitedHistory 会双回调） */
+    private val recentHistory = HashMap<String, Pair<String, Long>>()
+
+    /** 「仅 HTTPS」升级记录：https 目标 → 原始 http 地址（主文档打不开时回退一次） */
+    private val httpsUpgrades = HashMap<String, Pair<String, String>>()
+
+    /** file chooser 由 Activity 实现（BrowserController 注册 ActivityResultLauncher 后注入） */
+    var fileChooserHandler: ((android.webkit.WebChromeClient.FileChooserParams, android.webkit.ValueCallback<Array<android.net.Uri>>) -> Unit)? = null
+
+    /** 文件选择器是否打开：打开期间系统可能发 RUNNING_CRITICAL，当前 WebView 也须保住 */
+    var fileChooserOpen = false
+
+    /** HTML5 全屏视频状态（Compose 侧用它决定返回键行为） */
+    val fullscreen = mutableStateOf(false)
+    private var fullscreenView: View? = null
+    private var fullscreenCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
+
+    private class PendingPerm(
+        val request: android.webkit.PermissionRequest? = null,
+        val geo: Pair<String, android.webkit.GeolocationPermissions.Callback>? = null,
+    )
+
+    private val pendingPerms = HashMap<Int, PendingPerm>()
+    private var permSeq = 7100
+
+    /** WebRTC 相机/麦克风权限：申请结果在 handlePagePermissionResult 回填 */
+    fun requestPagePermissions(
+        activity: android.app.Activity,
+        perms: Array<String>,
+        request: android.webkit.PermissionRequest,
+    ) {
+        val code = permSeq++
+        pendingPerms[code] = PendingPerm(request = request)
+        androidx.core.app.ActivityCompat.requestPermissions(activity, perms, code)
+    }
+
+    /** 定位权限：申请结果在 handlePagePermissionResult 回填 */
+    fun requestGeolocation(
+        activity: android.app.Activity,
+        origin: String,
+        callback: android.webkit.GeolocationPermissions.Callback,
+    ) {
+        val code = permSeq++
+        pendingPerms[code] = PendingPerm(geo = origin to callback)
+        androidx.core.app.ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+            code,
+        )
+    }
+
+    fun handlePagePermissionResult(requestCode: Int, grantResults: IntArray) {
+        val pending = pendingPerms.remove(requestCode) ?: return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        pending.request?.let { if (granted) it.grant(it.resources) else it.deny() }
+        pending.geo?.let { (origin, cb) -> cb.invoke(origin, granted, false) }
+    }
+
+    /** 全屏视频：盖到 Activity 内容层并隐藏系统栏 */
+    fun enterFullscreen(view: View, callback: android.webkit.WebChromeClient.CustomViewCallback) {
+        val activity = context as? android.app.Activity ?: run {
+            callback.onCustomViewHidden()
+            return
+        }
+        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (fullscreenView != null) exitFullscreen()
+        fullscreenView = view
+        fullscreenCallback = callback
+        root.addView(
+            view,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        val controller = androidx.core.view.WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+        controller.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        fullscreen.value = true
+    }
+
+    fun exitFullscreen() {
+        val v = fullscreenView ?: return
+        (v.parent as? ViewGroup)?.removeView(v)
+        fullscreenView = null
+        fullscreen.value = false
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+        (context as? android.app.Activity)?.let { activity ->
+            androidx.core.view.WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+                .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     private var lastAppliedUa: String? = null
     private var lastAppliedDark: Boolean? = null
     private var lastAppliedZoom: Int? = null
+    private var lastAppliedFont: String? = null
     private var lastAppliedAd: String? = null
     private var lastAppliedDev: Boolean? = null
     private var lastAppliedRemote: Boolean? = null
     private var erudaJs: String? = null
+
+    /** 页面内查找（WebView 的 findAllAsync 无公开状态回调，这里只做动作入口） */
+    fun findInPage(text: String, forward: Boolean = true) {
+        val wv = currentWebView ?: return
+        if (text.isEmpty()) {
+            wv.clearMatches()
+            return
+        }
+        if (!forward) wv.findNext(false)
+        else wv.findAllAsync(text)
+    }
+
+    fun findNext(forward: Boolean) {
+        val wv = currentWebView ?: return
+        wv.findNext(forward)
+    }
+
+    fun clearFind() {
+        currentWebView?.clearMatches()
+    }
+
+    fun stopLoading() {
+        val id = _currentId.value ?: return
+        webViews[id]?.stopLoading()
+        updateState(id) { it.copy(loading = false, progress = 100) }
+    }
 
     /**
      * 页面内开发者工具：注入（幂等）/ 移除 eruda。
@@ -92,24 +227,25 @@ class TabManager(
         }
     }
 
-    /** 当前标签页面 host 的缓存（主线程写、请求线程读，供 shouldInterceptRequest 白名单判断） */
-    @Volatile
-    var currentHost: String = ""
-        private set
+    /** 该标签主文档 host（主线程写、请求线程读） */
+    fun pageHostOf(tabId: String): String = pageHosts[tabId] ?: ""
+
+    /** JS 桥 nonce：首次访问时生成 */
+    fun nonceFor(tabId: String): String = nonces.getOrPut(tabId) { UUID.randomUUID().toString() }
+
+    /** 主文档开始导航：轮换 nonce，旧文档（含其 iframe）的 hook 立即失效 */
+    fun rotateNonce(tabId: String): String =
+        UUID.randomUUID().toString().also { nonces[tabId] = it }
 
     internal fun refreshCurrentHost(tabId: String, url: String?) {
-        if (tabId != _currentId.value || url.isNullOrEmpty()) return
-        val h = UrlUtils.hostOf(url)
-        if (UrlUtils.isHome(url)) {
-            if (currentHost.isNotEmpty()) {
-                currentHost = ""
-                container.proxy.onHostChanged("")
-            }
-        } else if (h != currentHost) {
-            currentHost = h
-            // AutoProxy 语义（autoDefault=direct）按主文档 host 动态开关代理
-            container.proxy.onHostChanged(h)
+        if (url.isNullOrEmpty()) return
+        val h = if (UrlUtils.isHome(url)) "" else UrlUtils.hostOf(url)
+        if (pageHosts[tabId] != h) {
+            if (h.isEmpty()) pageHosts.remove(tabId) else pageHosts[tabId] = h
         }
+        if (tabId != _currentId.value) return
+        // AutoProxy 语义（autoDefault=direct）按前台主文档 host 动态开关代理
+        container.proxy.onHostChanged(h)
     }
 
     /** 广告拦截生效状态的指纹（开关 + 白名单） */
@@ -155,6 +291,10 @@ class TabManager(
         val wasCurrent = id == _currentId.value
         _tabs.value = _tabs.value.filterNot { it.id == id }
         webViews.remove(id)?.let(::destroyWebView)
+        nonces.remove(id)
+        pageHosts.remove(id)
+        recentHistory.remove(id)
+        httpsUpgrades.remove(id)
         when {
             _tabs.value.isEmpty() -> newTab()
             wasCurrent -> {
@@ -167,9 +307,15 @@ class TabManager(
         persist()
     }
 
+    /** 关闭全部标签，保留一个起始页 */
     fun closeAll() {
         webViews.values.forEach(::destroyWebView)
         webViews.clear()
+        nonces.clear()
+        pageHosts.clear()
+        recentHistory.clear()
+        httpsUpgrades.clear()
+        resumedWv = null
         _tabs.value = emptyList()
         newTab()
     }
@@ -177,6 +323,34 @@ class TabManager(
     fun destroyAll() {
         webViews.values.forEach(::destroyWebView)
         webViews.clear()
+        nonces.clear()
+        pageHosts.clear()
+        recentHistory.clear()
+        httpsUpgrades.clear()
+        resumedWv = null
+    }
+
+    /**
+     * 低内存回收：销毁后台标签的 WebView（切回时按 URL 懒重建），
+     * 前台标签保持不动。RUNNING_CRITICAL 时连前台也重建。
+     *
+     * 注意阈值常量大小与严重程度不一致：UI_HIDDEN(20) > RUNNING_CRITICAL(15)，
+     * 不能用 >= 比较，否则「切到后台」会把前台 WebView 也销毁（页面重载、文件选择结果丢失）。
+     */
+    @Suppress("DEPRECATION") // RUNNING_CRITICAL 仍是 API 24 起可用的阈值常量
+    fun trimMemory(level: Int) {
+        val current = _currentId.value
+        val aggressive = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE
+        webViews.keys.toList().forEach { id ->
+            if (id == current && (fileChooserOpen || !aggressive)) return@forEach
+            if (id == current) {
+                updateState(id) { it.copy(loading = true) }
+            }
+            webViews.remove(id)?.let(::destroyWebView)
+            if (id == current) resumedWv = null
+        }
+        if (aggressive && !fileChooserOpen) syncWebView()
     }
 
     /** 按需创建 WebView（重启恢复的标签首次切换到时才真正创建并加载） */
@@ -184,7 +358,9 @@ class TabManager(
         webViews[tabId]?.let { return it }
         val state = _tabs.value.firstOrNull { it.id == tabId } ?: return null
         val wv = createWebView(state)
-        if (!UrlUtils.isHome(state.url) && state.url.isNotBlank()) wv.loadUrl(state.url)
+        if (!UrlUtils.isHome(state.url) && state.url.isNotBlank()) {
+            wv.loadUrl(upgradeToHttps(state.id, state.url))
+        }
         return wv
     }
 
@@ -204,6 +380,7 @@ class TabManager(
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             Downloader.start(
                 context, url, userAgent, contentDisposition, mimeType,
+                proxyActive = container.proxy.blocksSystemDownload,
             )
         }
         webViews[state.id] = wv
@@ -231,6 +408,10 @@ class TabManager(
                 c.removeView(child)
                 (child as? WebView)?.onPause()
             }
+            if (resumedWv != null) {
+                resumedWv?.onPause()
+                resumedWv = null
+            }
             refreshNav()
             return
         }
@@ -252,7 +433,12 @@ class TabManager(
                 FrameLayout.LayoutParams.MATCH_PARENT,
             ))
         }
-        wv.onResume()
+        // 重组时 AndroidView.update 会反复调到这里，避免重复 onResume
+        if (resumedWv !== wv) {
+            resumedWv?.onPause()
+            wv.onResume()
+            resumedWv = wv
+        }
         refreshNav()
     }
 
@@ -263,6 +449,29 @@ class TabManager(
     }
 
     // ---------- 导航 ----------
+
+    /** 「仅 HTTPS」：主文档 http 地址升级为 https 并记录回退地址（地址栏输入/链接点击共用） */
+    fun upgradeToHttps(tabId: String, url: String): String {
+        if (!container.settings.current.httpsOnly) return url
+        if (!url.startsWith("http://", ignoreCase = true)) return url
+        if (UrlUtils.isHome(url)) return url
+        val https = "https://" + url.substring("http://".length)
+        httpsUpgrades[tabId] = https to url
+        return https
+    }
+
+    /** 升级后的 https 主文档载入失败：取回原始 http 地址（一次性） */
+    fun httpsFallback(tabId: String, failedUrl: String): String? {
+        val (https, http) = httpsUpgrades[tabId] ?: return null
+        if (failedUrl != https && failedUrl.trimEnd('/') != https.trimEnd('/')) return null
+        httpsUpgrades.remove(tabId)
+        return http
+    }
+
+    /** 页面载入完成/离开：升级已不再进行，清掉记录避免误回退 */
+    fun clearHttpsUpgrade(tabId: String) {
+        httpsUpgrades.remove(tabId)
+    }
 
     fun loadInCurrent(url: String) {
         if (url.isEmpty()) return
@@ -275,9 +484,10 @@ class TabManager(
             newTab(url)
             return
         }
-        updateState(id) { it.copy(url = url, title = "", loading = true, progress = 0, error = null) }
+        val target = upgradeToHttps(id, url)
+        updateState(id) { it.copy(url = target, title = "", loading = true, progress = 0, error = null) }
         val wv = webViews[id]
-        if (wv != null) wv.loadUrl(url) else webViewFor(id) // 新建的会按 state.url 加载
+        if (wv != null) wv.loadUrl(target) else webViewFor(id) // 新建的会按 state.url 加载
         syncWebView()
         refreshNav()
         persist()
@@ -334,7 +544,24 @@ class TabManager(
     fun postDownload(url: String) {
         handler.post {
             val wv = currentWebView ?: return@post
-            Downloader.start(context, url, wv.settings.userAgentString, null, null)
+            Downloader.start(
+                context, url, wv.settings.userAgentString, null, null,
+                proxyActive = container.proxy.blocksSystemDownload,
+            )
+        }
+    }
+
+    /** 用户在登录表单内真实聚焦：回填本机保存的凭据（仅 https 且未关闭「记录密码」） */
+    fun requestAutofill(tabId: String) {
+        handler.post {
+            val s = container.settings.current
+            if (!s.savePasswords) return@post
+            val url = urlOf(tabId) ?: return@post
+            if (!url.startsWith("https://")) return@post
+            val host = UrlUtils.hostOf(url)
+            if (host.isEmpty()) return@post
+            val cred = container.passwords.get(host) ?: return@post
+            webViews[tabId]?.evaluateJavascript(JsScripts.autofill(cred.username, cred.password), null)
         }
     }
 
@@ -349,13 +576,12 @@ class TabManager(
         if (desktop) wv.evaluateJavascript(JsScripts.DESKTOP_VIEWPORT, null)
         if (s.devTools) injectDevTools(wv, true, desktop)
         injectCaptureHook(wv)
-        wv.evaluateJavascript(JsScripts.DOWNLOAD_INTERCEPT, null)
-        if (url.startsWith("https://")) {
+        wv.evaluateJavascript(JsScripts.downloadIntercept(nonceFor(tabId)), null)
+        // 自动填充改为手势触发：注入监听器，用户聚焦密码框时才向原生要凭据
+        if (s.savePasswords && url.startsWith("https://")) {
             val host = UrlUtils.hostOf(url)
-            if (host.isNotEmpty()) {
-                container.passwords.get(host)?.let {
-                    wv.evaluateJavascript(JsScripts.autofill(it.username, it.password), null)
-                }
+            if (host.isNotEmpty() && container.passwords.get(host) != null) {
+                wv.evaluateJavascript(JsScripts.autofillTrigger(nonceFor(tabId)), null)
             }
         }
     }
@@ -363,7 +589,8 @@ class TabManager(
     /** 捕获 hook 尽早注入（onPageStarted/doUpdateVisitedHistory）：有些站点 onload 挂起导致 onPageFinished 迟迟不来 */
     fun injectCaptureHook(wv: WebView) {
         if (!container.settings.current.savePasswords) return
-        wv.evaluateJavascript(JsScripts.CAPTURE_HOOK, null)
+        val id = wv.tag as? String ?: return
+        wv.evaluateJavascript(JsScripts.captureHook(nonceFor(id)), null)
     }
 
     /** 广告元素隐藏 CSS：替换 id=nv-adhide 的样式元素，空 CSS 即移除（关白名单场景） */
@@ -378,15 +605,32 @@ class TabManager(
         wv.evaluateJavascript(JsScripts.styleCss("nv-adhide", css), null)
     }
 
-    /** 记录浏览历史（同 URL 更新时间，标题取当前标签标题） */
+    /** 记录浏览历史（同 URL 更新时间，标题取当前标签标题）；同 URL 1.5s 内双回调只记一次 */
     fun recordHistory(tabId: String, url: String) {
         if (UrlUtils.isHome(url)) return
+        val now = System.currentTimeMillis()
+        val last = recentHistory[tabId]
+        if (last != null && last.first == url && now - last.second < 1500) return
+        recentHistory[tabId] = url to now
         val title = _tabs.value.firstOrNull { it.id == tabId }?.title.orEmpty()
         container.history.add(url, title)
     }
 
-    /** target=_blank / window.open：建新标签并把 WebView 交给 transport */
-    fun handleCreateWindow(sourceTabId: String, resultMsg: android.os.Message): Boolean {
+    /**
+     * target=_blank / window.open：建新标签并把 WebView 交给 transport。
+     * 非用户手势的弹窗（广告脚本自动 window.open）直接拒绝；标签数上限内才放行。
+     */
+    fun handleCreateWindow(sourceTabId: String, resultMsg: android.os.Message, userGesture: Boolean): Boolean {
+        if (!userGesture) return false
+        if (_tabs.value.size >= MAX_TABS) {
+            handler.post {
+                android.widget.Toast.makeText(
+                    context, context.getString(R.string.tabs_limit_reached, MAX_TABS),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return false
+        }
         val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         val srcTab = _tabs.value.firstOrNull { it.id == sourceTabId }
         val state = TabState(
@@ -427,12 +671,14 @@ class TabManager(
         val uaChanged = !first && uaKey != lastAppliedUa
         val darkChanged = lastAppliedDark != null && dark != lastAppliedDark
         val zoomChanged = lastAppliedZoom != null && s.pageZoomPercent != lastAppliedZoom
+        val fontChanged = lastAppliedFont != null && s.fontFamily != lastAppliedFont
         val adChanged = lastAppliedAd != null && s.adBlockKey() != lastAppliedAd
         val devChanged = lastAppliedDev != null && s.devTools != lastAppliedDev
         val remoteChanged = s.remoteDebug != lastAppliedRemote // 首次也同步（null != 值）
         lastAppliedUa = uaKey
         lastAppliedDark = dark
         lastAppliedZoom = s.pageZoomPercent
+        lastAppliedFont = s.fontFamily
         lastAppliedAd = s.adBlockKey()
         lastAppliedDev = s.devTools
         lastAppliedRemote = s.remoteDebug
@@ -440,7 +686,8 @@ class TabManager(
         if (webViews.isEmpty()) return
         webViews.values.forEach { wv ->
             WebViewFactory.applyLiveSettings(wv, s)
-            wv.evaluateJavascript(JsScripts.fontCss(s.fontFamily), null)
+            // 字体覆盖只在变化时重注入（重组/其它设置变化不重复执行 JS）
+            if (fontChanged) wv.evaluateJavascript(JsScripts.fontCss(s.fontFamily), null)
             if (zoomChanged) {
                 // CSS zoom 即时生效，无需刷新
                 wv.evaluateJavascript(JsScripts.zoomCss(s.pageZoomPercent), null)
@@ -475,6 +722,18 @@ class TabManager(
     private fun isSystemDark(): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+
+    /** 缩放滑块拖动中的实时预览：只改页面样式，松手才落盘 */
+    fun previewZoom(percent: Int) {
+        webViews.values.forEach { wv ->
+            wv.evaluateJavascript(JsScripts.zoomCss(percent), null)
+        }
+    }
+
+    companion object {
+        /** 标签上限：广告弹窗无法无限刷标签 */
+        const val MAX_TABS = 30
+    }
 
     // ---------- 持久化 ----------
 

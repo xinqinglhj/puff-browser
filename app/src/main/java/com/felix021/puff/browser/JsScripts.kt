@@ -5,9 +5,15 @@ import org.json.JSONObject
 /** 注入页面的 JS 脚本（注意：脚本内避免反引号和 $ 符号） */
 object JsScripts {
 
-    /** 登录表单捕获：submit 事件 + 回车兜底；单密码框且非 new-password 才上报 */
-    val CAPTURE_HOOK = """
+    /**
+     * 登录表单捕获：submit 事件 + 回车兜底；单密码框且非 new-password 才上报。
+     * [nonce] 每份主文档一份（TabManager 维护），跨域 iframe 拿不到它，无法伪造上报。
+     */
+    fun captureHook(nonce: String): String {
+        val n = JSONObject.quote(nonce)
+        return """
         (function () {
+          var NONCE = $n;
           function install(doc) {
             var w = doc.defaultView;
             if (!w || w.__nvHooked) return;
@@ -27,7 +33,7 @@ object JsScripts {
             function report(scope) {
               try {
                 var d = collect(scope);
-                if (d && d.password.length >= 1) PuffBridge.onCredentials(JSON.stringify(d));
+                if (d && d.password.length >= 1) PuffBridge.onCredentials(NONCE, JSON.stringify(d));
               } catch (e) {}
             }
             doc.addEventListener('submit', function (e) { report(e.target || doc); }, true);
@@ -61,15 +67,19 @@ object JsScripts {
           setTimeout(function () { hookFrames(document); }, 1200);
         })();
     """.trimIndent()
+    }
 
     /**
      * 下载链接拦截：新版 WebView（15x）不再回调 onDownloadStart，
      * 页面层直接捕获常见下载链接交原生处理；扩展名或 download 属性判定。
      */
-    val DOWNLOAD_INTERCEPT = """
+    fun downloadIntercept(nonce: String): String {
+        val n = JSONObject.quote(nonce)
+        return """
         (function () {
           if (window.__nvDlHooked) return;
           window.__nvDlHooked = true;
+          var NONCE = $n;
           var EXT = /\.(zip|rar|7z|apk|exe|dmg|msi|pdf|tar|gz|tgz|bz2|xz|iso|mp3|flac|wav|mp4|avi|mkv|mov|epub|mobi|torrent|doc|docx|xls|xlsx|ppt|pptx|csv)$/i;
           document.addEventListener('click', function (e) {
             try {
@@ -81,11 +91,40 @@ object JsScripts {
               if (!a.hasAttribute('download') && !EXT.test(a.pathname || '')) return;
               e.preventDefault();
               e.stopPropagation();
-              PuffBridge.download(url);
+              PuffBridge.download(NONCE, url);
             } catch (err) {}
           }, true);
         })();
     """.trimIndent()
+    }
+
+    /**
+     * 自动填充触发器：只有当用户真实把焦点移到含密码框的表单时才向原生要凭据
+     * （isTrusted 过滤脚本伪造的 focus），避免旧版在页面加载后静默把密码写进 DOM。
+     */
+    fun autofillTrigger(nonce: String): String {
+        val n = JSONObject.quote(nonce)
+        return """
+        (function () {
+          if (window.__nvAfHooked) return;
+          window.__nvAfHooked = true;
+          var NONCE = $n;
+          var asked = false;
+          document.addEventListener('focusin', function (e) {
+            if (asked || !e.isTrusted) return;
+            try {
+              var t = e.target;
+              if (!t || t.tagName !== 'INPUT') return;
+              var form = t.closest ? t.closest('form') : null;
+              var root = form || document;
+              if (!root.querySelector('input[type=password]')) return;
+              asked = true;
+              PuffBridge.requestAutofill(NONCE);
+            } catch (err) {}
+          }, true);
+        })();
+    """.trimIndent()
+    }
 
     /**
      * 桌面模式：强制宽视口，避免响应式站点按手机宽度出移动布局。
@@ -152,6 +191,8 @@ object JsScripts {
               var pws = document.querySelectorAll('input[type=password]');
               if (!pws.length) return;
               function setVal(el, v) {
+                // 用户已经开始输入（或站点预填）时不覆盖
+                if (el.value) return;
                 desc.set.call(el, v);
                 try {
                   el.dispatchEvent(new Event('input', { bubbles: true }));

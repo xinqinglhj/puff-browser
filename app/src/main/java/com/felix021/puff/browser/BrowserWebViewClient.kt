@@ -18,6 +18,14 @@ class BrowserWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val scheme = request.url.scheme?.lowercase()
+        if (scheme == "http" && request.isForMainFrame) {
+            val url = request.url.toString()
+            val upgraded = tm.upgradeToHttps(tabId, url)
+            if (upgraded != url) {
+                view.loadUrl(upgraded)
+                return true
+            }
+        }
         return when (scheme) {
             "http", "https", "about", "data", "blob", "javascript" -> false
             else -> {
@@ -45,7 +53,8 @@ class BrowserWebViewClient(
             return null
         }
         if (!s.adBlockEnabled) return null
-        val pageHost = tm.currentHost
+        // 按请求所属标签取主文档 host：后台标签的子资源不能用前台 host 的白名单判断
+        val pageHost = tm.pageHostOf(tabId)
         if (pageHost.isNotEmpty() && s.adBlockAllowlist.any { pageHost == it || pageHost.endsWith(".$it") }) {
             return null
         }
@@ -59,9 +68,11 @@ class BrowserWebViewClient(
         if (skip(url)) return
         tm.updateState(tabId) { it.copy(url = url, loading = true, progress = 0, error = null) }
         tm.refreshCurrentHost(tabId, url)
+        // 新主文档：旧文档的 JS 桥 nonce 立即作废
+        val nonce = tm.rotateNonce(tabId)
         // 捕获 hook 尽早注入，不依赖 onPageFinished（幂等）
         tm.injectCaptureHook(view)
-        view.evaluateJavascript(JsScripts.DOWNLOAD_INTERCEPT, null)
+        view.evaluateJavascript(JsScripts.downloadIntercept(nonce), null)
         tm.refreshNav()
         tm.persist()
     }
@@ -74,6 +85,7 @@ class BrowserWebViewClient(
 
     override fun onPageFinished(view: WebView, url: String) {
         if (skip(url)) return
+        tm.clearHttpsUpgrade(tabId)
         tm.updateState(tabId) { it.copy(loading = false, progress = 100) }
         tm.injectForPage(tabId, view, url)
         tm.recordHistory(tabId, url)
@@ -85,7 +97,7 @@ class BrowserWebViewClient(
         if (url == null || skip(url) || UrlUtils.isHome(url)) return
         // 每次导航必然回调：在此兜底注入捕获 hook（幂等，SPA 场景也覆盖）
         tm.injectCaptureHook(view)
-        view.evaluateJavascript(JsScripts.DOWNLOAD_INTERCEPT, null)
+        view.evaluateJavascript(JsScripts.downloadIntercept(tm.nonceFor(tabId)), null)
         tm.recordHistory(tabId, url)
         tm.updateState(tabId) { if (it.url != url) it.copy(url = url) else it }
         tm.refreshCurrentHost(tabId, url)
@@ -99,6 +111,11 @@ class BrowserWebViewClient(
         error: WebResourceError,
     ) {
         if (!request.isForMainFrame) return
+        // 「仅 HTTPS」升级失败：回退原始 http，避免整站打不开
+        tm.httpsFallback(tabId, request.url.toString())?.let {
+            view.loadUrl(it)
+            return
+        }
         val desc = error.description?.toString().orEmpty()
             .ifEmpty { tm.context.getString(R.string.network_error) }
         tm.updateState(tabId) { it.copy(loading = false, error = desc) }

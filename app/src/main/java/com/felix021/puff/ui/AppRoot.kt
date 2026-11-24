@@ -17,6 +17,8 @@ import com.felix021.puff.data.ThemeMode
 import com.felix021.puff.ui.component.SavePasswordDialog
 import com.felix021.puff.ui.screen.BookmarksScreen
 import com.felix021.puff.ui.screen.BrowserScreen
+import com.felix021.puff.ui.screen.HistoryScreen
+import com.felix021.puff.ui.screen.PasswordsScreen
 import com.felix021.puff.ui.screen.SettingsScreen
 import com.felix021.puff.ui.screen.TabsScreen
 
@@ -39,6 +41,8 @@ fun AppRoot(controller: BrowserController) {
                 Screen.Browser -> BrowserScreen(controller)
                 Screen.Tabs -> CutoutSafe { TabsScreen(controller) }
                 Screen.Bookmarks -> CutoutSafe { BookmarksScreen(controller) }
+                Screen.History -> CutoutSafe { HistoryScreen(controller) }
+                Screen.Passwords -> CutoutSafe { PasswordsScreen(controller) }
                 Screen.Settings -> CutoutSafe { SettingsScreen(controller) }
             }
             controller.savePrompt.value?.let { prompt ->

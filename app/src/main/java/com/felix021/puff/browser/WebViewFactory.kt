@@ -23,10 +23,10 @@ object WebViewFactory {
         ws.setSupportZoom(true)
         ws.builtInZoomControls = true
         ws.displayZoomControls = false
-        ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         ws.allowFileAccess = false
         ws.allowContentAccess = false
-        ws.javaScriptCanOpenWindowsAutomatically = true
+        // 只允许用户手势触发 window.open（广告脚本静默弹窗在 onCreateWindow 里再兜一层）
+        ws.javaScriptCanOpenWindowsAutomatically = false
         // 支持 window.open / target=_blank 经 onCreateWindow 开新标签
         ws.setSupportMultipleWindows(true)
         if (Build.VERSION.SDK_INT >= 26) ws.safeBrowsingEnabled = true
@@ -35,13 +35,28 @@ object WebViewFactory {
         ws.useWideViewPort = true
         ws.loadWithOverviewMode = true
         applyUserAgent(context, wv, s, desktopMode)
+        applyPrivacy(wv, s)
 
         applyDarkening(wv, dark)
     }
 
     /** 无导航副作用的配置项（可对已加载页面随时应用） */
     fun applyLiveSettings(wv: WebView, s: BrowserSettings) {
+        applyPrivacy(wv, s)
         // 整体缩放走 CSS zoom 注入（见 TabManager.applySettings），无原生 API
+    }
+
+    /** 隐私相关：混合内容 / 第三方 Cookie（可随时改，无需重载） */
+    private fun applyPrivacy(wv: WebView, s: BrowserSettings) {
+        // 默认 NEVER_ALLOW：HTTPS 页面不加载 HTTP 子资源（防降级注入）；
+        // 站点确实依赖混合内容时在「设置 → 网站」显式放开
+        wv.settings.mixedContentMode = if (s.allowMixedContent) {
+            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        } else {
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        android.webkit.CookieManager.getInstance()
+            .setAcceptThirdPartyCookies(wv, s.allowThirdPartyCookies)
     }
 
     /**

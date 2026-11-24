@@ -165,7 +165,7 @@ class SsTunnel {
                     if (r < 0) break
                     var off = 0
                     while (off < r) {
-                        val n = minOf(0x3FFF, r - off)
+                        val n = minOf(SsCipher.MAX_CHUNK, r - off)
                         remoteOut.write(up.seal(buf.copyOfRange(off, off + n)))
                         off += n
                     }
@@ -184,10 +184,12 @@ class SsTunnel {
                 remoteIn.readFully(salt)
                 down.setSalt(salt)
                 while (true) {
-                    val len = remoteIn.readUnsignedShort()
-                    val block = ByteArray(len)
+                    val lenBlock = ByteArray(18)
+                    remoteIn.readFully(lenBlock)
+                    val len = down.openLength(lenBlock)
+                    val block = ByteArray(len + 16)
                     remoteIn.readFully(block)
-                    val plain = down.open(block)
+                    val plain = down.openPayload(block)
                     output.write(plain)
                     output.flush()
                 }

@@ -14,7 +14,9 @@ import javax.crypto.spec.SecretKeySpec
  * 协议要点（对应 shadowsocks-libev AEAD 模式）：
  * - 密钥 = EVP_BytesToKey(password, MD5 链)，取 cipher key 长度
  * - 每连接每方向独立：随机 salt（= key 长度）→ HKDF-SHA1(info="ss-subkey") 派生 subkey
- * - 每块密文 = [2B 长度][密文][16B tag]，nonce 12 字节大端计数、逐块 +1
+ * - 每块 = 加密的长度块（2B 大端明文长度 → 18B 密文）+ 加密的载荷（载荷 + 16B tag）；
+ *   两次加密各用一次 nonce（12 字节大端计数、逐块 +1）。长度块必须一并 AEAD 加密，
+ *   明文长度前缀不符合协议，标准服务端会直接断开
  * - 头部块（目标地址+端口）与数据块同一密钥流，TCP 流上先 header 后 data
  *
  * 一个实例绑定「一个方向」（发送或接收），两方向各建一对；
@@ -41,19 +43,38 @@ class SsCipher(private val method: String, private val masterKey: ByteArray) {
         subkey = hkdfSha1(masterKey, salt, keyLen)
     }
 
-    /** 加密一块：返回 [2B 长度][密文+tag] */
+    /** 加密一块：返回 [加密的 2B 长度块(18B)][加密的载荷(载荷+16B tag)] */
     fun seal(plain: ByteArray): ByteArray {
-        val out = when (method) {
-            "aes-128-gcm", "aes-256-gcm" -> sealGcm(plain)
-            else -> sealChaCha(plain)
-        }
-        bumpNonce()
-        return byteArrayOf((out.size shr 8).toByte(), out.size.toByte()) + out
+        require(plain.size <= MAX_CHUNK) { "chunk too large: ${plain.size}" }
+        val len = byteArrayOf((plain.size shr 8).toByte(), plain.size.toByte())
+        return encrypt(len) + encrypt(plain)
     }
 
-    /** 解密一块（入参为 [密文+tag]，长度前缀已由调用方剥掉） */
-    fun open(block: ByteArray): ByteArray {
+    /** 解密 18B 长度块，返回本块载荷长度 */
+    fun openLength(block: ByteArray): Int {
+        require(block.size == 18) { "bad length block: ${block.size}" }
+        val len = decrypt(block)
+        val n = ((len[0].toInt() and 0xFF) shl 8) or (len[1].toInt() and 0xFF)
+        require(n in 0..MAX_CHUNK) { "bad chunk length $n" }
+        return n
+    }
+
+    /** 解密载荷块（载荷长度 + 16B tag） */
+    fun openPayload(block: ByteArray): ByteArray {
         require(block.size >= 16) { "short aead block: ${block.size}" }
+        return decrypt(block)
+    }
+
+    private fun encrypt(block: ByteArray): ByteArray {
+        val out = when (method) {
+            "aes-128-gcm", "aes-256-gcm" -> sealGcm(block)
+            else -> sealChaCha(block)
+        }
+        bumpNonce()
+        return out
+    }
+
+    private fun decrypt(block: ByteArray): ByteArray {
         val out = when (method) {
             "aes-128-gcm", "aes-256-gcm" -> openGcm(block)
             else -> openChaCha(block)
@@ -95,6 +116,9 @@ class SsCipher(private val method: String, private val masterKey: ByteArray) {
     }
 
     companion object {
+        /** 单块载荷上限（协议里长度字段仅 14 位有效） */
+        const val MAX_CHUNK = 0x3FFF
+
         /** 某方法的 master key（EVP_BytesToKey）；不支持的方法返回 null */
         fun masterKeyOf(method: String, password: ByteArray): ByteArray? {
             val keyLen = SsMethods.keyLen(method) ?: return null

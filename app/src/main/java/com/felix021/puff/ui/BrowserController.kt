@@ -11,7 +11,7 @@ import com.felix021.puff.browser.TabManager
 import com.felix021.puff.util.UrlUtils
 import com.felix021.puff.R
 
-enum class Screen { Browser, Tabs, Bookmarks, Settings }
+enum class Screen { Browser, Tabs, Bookmarks, History, Passwords, Settings }
 
 /** Activity 级控制器：聚合 TabManager 与页面导航状态 */
 class BrowserController(val activity: MainActivity) {
@@ -28,6 +28,77 @@ class BrowserController(val activity: MainActivity) {
     )
 
     val savePrompt = mutableStateOf<SavePrompt?>(null)
+
+    /** <input type=file> 的进行中回调（一次只能有一个） */
+    private var pendingFileCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
+
+    private val filePicker = activity.registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        tabManager.fileChooserOpen = false
+        val cb = pendingFileCallback ?: return@registerForActivityResult
+        pendingFileCallback = null
+        if (result.resultCode != android.app.Activity.RESULT_OK) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = result.data
+        val uris: Array<android.net.Uri>? = when {
+            data == null -> null
+            data.clipData != null -> {
+                val clip = data.clipData!!
+                Array(clip.itemCount) { clip.getItemAt(it).uri }
+            }
+            data.data != null -> arrayOf(data.data!!)
+            else -> null
+        }
+        cb.onReceiveValue(uris)
+    }
+
+    init {
+        tabManager.fileChooserHandler = { params, cb ->
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = cb
+            tabManager.fileChooserOpen = true
+            try {
+                filePicker.launch(params.createIntent())
+            } catch (e: Exception) {
+                tabManager.fileChooserOpen = false
+                pendingFileCallback = null
+                cb.onReceiveValue(null)
+            }
+        }
+    }
+
+    /** 退出时清理（设置里开启「退出即清理」） */
+    fun clearBrowsingDataOnExit() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching { tabManager.webViews.values.firstOrNull()?.clearCache(true) }
+        container.history.clear()
+    }
+
+    /** 分享当前页面 */
+    fun shareCurrentPage() {
+        val tab = tabManager.current ?: return
+        if (UrlUtils.isHome(tab.url)) return
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, tab.title)
+            putExtra(android.content.Intent.EXTRA_TEXT, tab.url)
+        }
+        activity.startActivity(android.content.Intent.createChooser(send, null))
+    }
+
+    /** 用外部应用（系统浏览器等）打开当前页面 */
+    fun openCurrentExternally() {
+        val tab = tabManager.current ?: return
+        if (UrlUtils.isHome(tab.url)) return
+        runCatching {
+            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(tab.url)))
+        }
+    }
 
     /** 浏览页按返回且无页面历史时，先询问再退出 */
     val exitConfirm = mutableStateOf(false)
@@ -121,6 +192,7 @@ class BrowserController(val activity: MainActivity) {
         }
     }
 
+    @Suppress("DEPRECATION") // clearFormData 无替代 API，仍需调用
     fun clearData(
         cookies: Boolean,
         siteStorage: Boolean,

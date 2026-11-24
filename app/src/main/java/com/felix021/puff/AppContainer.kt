@@ -24,9 +24,16 @@ class AppContainer(context: Context) {
     val proxy = ProxyRepository()
 
     init {
-        // 代理设置变化即生效（WebView 网络层覆盖，无需重载页面）
+        // 代理设置变化即生效（WebView 网络层覆盖，无需重载页面）。
+        // 只在 proxyJson 真正变化时重设：缩放/字体等设置的高频更新不应触发代理重建。
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-            settings.settings.collect { proxy.apply(ProxyRepository.fromJson(it.proxyJson)) }
+            var lastJson: String? = null
+            settings.settings.collect {
+                if (it.proxyJson != lastJson) {
+                    lastJson = it.proxyJson
+                    proxy.apply(ProxyRepository.fromJson(it.proxyJson))
+                }
+            }
         }
     }
 }

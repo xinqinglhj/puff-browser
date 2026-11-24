@@ -36,6 +36,10 @@
     <string name="tabs_count">标签（%1$d）</string>
     <string name="tab_new">新建标签</string>
     <string name="new_tab_title">起始页</string>
+    <string name="tabs_a11y">标签页 %1$d</string>
+    <string name="tabs_limit_reached">标签页最多 %1$d 个</string>
+    <string name="tabs_close_all">关闭全部</string>
+    <string name="tabs_close_all_confirm">关闭全部标签页？当前浏览进度将丢失。</string>
 
     <!-- 状态条 -->
     <string name="status_network">网络</string>
@@ -43,6 +47,13 @@
 
     <!-- 浏览器：菜单与快捷操作 -->
     <string name="menu_reload">刷新</string>
+    <string name="menu_stop">停止加载</string>
+    <string name="menu_find">页内查找</string>
+    <string name="find_hint">查找内容</string>
+    <string name="find_prev">上一个</string>
+    <string name="find_next">下一个</string>
+    <string name="menu_share">分享页面</string>
+    <string name="menu_open_external">用外部应用打开</string>
     <string name="menu_desktop_mode">桌面模式</string>
     <string name="menu_zoom">页面缩放（%1$d%%）</string>
     <string name="menu_proxy">代理：%1$s</string>
@@ -82,9 +93,20 @@
     <string name="page_load_failed">页面加载失败</string>
     <string name="network_error">网络错误</string>
 
+    <!-- 历史记录 / 密码 -->
+    <string name="history_title">历史记录</string>
+    <string name="history_empty">暂无历史记录</string>
+    <string name="history_clear">清空历史</string>
+    <string name="history_clear_confirm">清空全部浏览历史？此操作不可撤销。</string>
+    <string name="passwords_title">已保存密码</string>
+    <string name="passwords_empty">暂无已保存密码</string>
+    <string name="password_account">账号：%1$s</string>
+    <string name="password_show">显示密码</string>
+
     <!-- 下载与清理 -->
     <string name="download_started">已开始下载</string>
     <string name="download_failed">无法下载：%1$s</string>
+    <string name="download_proxy_warning">当前代理不作用于系统下载：文件可能直连下载或失败</string>
     <string name="cleared">已清理</string>
     <string name="cleared_site">已清理 %1$s</string>
 
@@ -165,6 +187,14 @@
     <string name="settings_desktop_default">默认桌面模式</string>
     <string name="desktop_default_desc">新标签页默认以桌面 UA 打开（UA 预设为默认时生效）</string>
     <string name="settings_ua">User-Agent</string>
+    <string name="settings_https_only">仅 HTTPS</string>
+    <string name="https_only_desc">http:// 地址自动升级为 https://；升级后打不开会自动回退</string>
+    <string name="settings_mixed_content">允许混合内容</string>
+    <string name="mixed_content_desc">HTTPS 页面允许加载 HTTP 图片/脚本。关闭更安全；老站点显示异常时再打开</string>
+    <string name="settings_third_party_cookie">第三方 Cookie</string>
+    <string name="third_party_cookie_desc">关闭后减少跨站跟踪；部分登录与嵌入内容可能异常</string>
+    <string name="settings_clear_on_exit">退出即清理</string>
+    <string name="clear_on_exit_desc">退出浏览器时清除 Cookie、站点存储、缓存与浏览历史</string>
     <string name="entry_adblock">广告拦截</string>
     <string name="entry_proxy">代理</string>
     <string name="entry_developer">开发者</string>

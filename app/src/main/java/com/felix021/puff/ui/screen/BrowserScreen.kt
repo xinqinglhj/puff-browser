@@ -53,8 +53,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tab
@@ -76,6 +78,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -201,10 +204,15 @@ fun BrowserScreen(controller: BrowserController) {
         }
     }
 
-    // 返回键始终接管：有页面历史则后退，否则询问退出
+    // 返回键始终接管：全屏视频先退出全屏；有页面历史则后退，否则询问退出
     BackHandler {
-        if (nav.first) controller.tabManager.goBack()
-        else controller.exitConfirm.value = true
+        if (controller.tabManager.fullscreen.value) {
+            controller.tabManager.exitFullscreen()
+        } else if (nav.first) {
+            controller.tabManager.goBack()
+        } else {
+            controller.exitConfirm.value = true
+        }
     }
     if (controller.exitConfirm.value) {
         ExitConfirmDialog(
@@ -629,14 +637,19 @@ private fun BrowserMenuContent(
     onZoomOpen: (Boolean) -> Unit,
 ) {
     val settings by controller.container.settings.settings.collectAsState()
+    var findOpen by remember { mutableStateOf(false) }
     if (zoomOpen) {
         ZoomDialog(
             zoomPercent = settings.pageZoomPercent,
-            onZoom = { pct ->
+            onPreview = { pct -> controller.tabManager.previewZoom(pct) },
+            onCommit = { pct ->
                 controller.container.settings.update { s -> s.copy(pageZoomPercent = pct) }
             },
             onDismiss = { onZoomOpen(false) },
         )
+    }
+    if (findOpen) {
+        FindInPageDialog(controller, onDismiss = { findOpen = false })
     }
     com.felix021.puff.ui.component.AppDropdownMenu(
         expanded = menuOpen,
@@ -650,12 +663,31 @@ private fun BrowserMenuContent(
                 controller.tabManager.newTab()
             },
         )
+        if (current?.loading == true) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_stop)) },
+                leadingIcon = { Icon(Icons.Filled.Close, null) },
+                onClick = {
+                    onDismiss()
+                    controller.tabManager.stopLoading()
+                },
+            )
+        } else {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_reload)) },
+                leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                onClick = {
+                    onDismiss()
+                    controller.tabManager.reloadCurrent()
+                },
+            )
+        }
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.menu_reload)) },
-            leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+            text = { Text(stringResource(R.string.menu_find)) },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
             onClick = {
                 onDismiss()
-                controller.tabManager.reloadCurrent()
+                findOpen = true
             },
         )
         DropdownMenuItem(
@@ -730,11 +762,43 @@ private fun BrowserMenuContent(
             )
         }
         DropdownMenuItem(
+            text = { Text(stringResource(R.string.menu_share)) },
+            leadingIcon = { Icon(Icons.Filled.Share, null) },
+            onClick = {
+                onDismiss()
+                controller.shareCurrentPage()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.menu_open_external)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+            onClick = {
+                onDismiss()
+                controller.openCurrentExternally()
+            },
+        )
+        DropdownMenuItem(
             text = { Text(stringResource(R.string.bookmarks_title)) },
             leadingIcon = { Icon(Icons.Filled.Bookmarks, null) },
             onClick = {
                 onDismiss()
                 controller.screen.value = Screen.Bookmarks
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.history_title)) },
+            leadingIcon = { Icon(Icons.Filled.History, null) },
+            onClick = {
+                onDismiss()
+                controller.screen.value = Screen.History
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.passwords_title)) },
+            leadingIcon = { Icon(Icons.Filled.Lock, null) },
+            onClick = {
+                onDismiss()
+                controller.screen.value = Screen.Passwords
             },
         )
         DropdownMenuItem(
@@ -871,9 +935,13 @@ private fun Omnibox(
         }
     }
 
-    // 聚焦即全选：输入新网址直接覆盖，避免光标落在旧文本中间造成拼接
+    // 聚焦即显示完整 URL（含 scheme）并全选：直接按 Go 不会把 http 站点升级成 https，
+    // 输入新网址也能整体覆盖，避免光标落在旧文本中间造成拼接
     LaunchedEffect(focused) {
-        if (focused) value = value.copy(selection = TextRange(0, value.text.length))
+        if (focused) {
+            val full = if (UrlUtils.isHome(url)) "" else url
+            value = TextFieldValue(full, selection = TextRange(0, full.length))
+        }
     }
 
     // 输入建议：书签命中置顶（标星），其后按访问时间倒序的历史
@@ -1034,10 +1102,11 @@ private fun Omnibox(
 @Composable
 private fun TabCountIcon(count: Int) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(R.string.tabs_a11y, count)
     Box(
         Modifier
             .size(24.dp)
-            .semantics { contentDescription = "标签页 $count" },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1054,25 +1123,37 @@ private fun TabCountIcon(count: Int) {
     }
 }
 
-/** 页面缩放对话框：滑块实时改整体缩放 */
+/**
+ * 页面缩放对话框：拖动时只做实时预览（不落盘），松手才写入设置，
+ * 避免每一步 tick 都 commit 设置并触发全局重配。
+ */
 @Composable
 private fun ZoomDialog(
     zoomPercent: Int,
-    onZoom: (Int) -> Unit,
+    onPreview: (Int) -> Unit,
+    onCommit: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var preview by remember { mutableIntStateOf(zoomPercent) }
     AppDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            onCommit(preview)
+            onDismiss()
+        },
         title = { Text(stringResource(R.string.zoom_title)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "$zoomPercent%",
+                    "$preview%",
                     style = MaterialTheme.typography.headlineMedium,
                 )
                 com.felix021.puff.ui.component.StepSlider(
-                    value = zoomPercent,
-                    onValueChange = onZoom,
+                    value = preview,
+                    onValueChange = {
+                        preview = it
+                        onPreview(it)
+                    },
+                    onValueChangeFinished = { onCommit(preview) },
                 )
                 Text(
                     stringResource(R.string.zoom_desc),
@@ -1082,7 +1163,52 @@ private fun ZoomDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) }
+            TextButton(onClick = {
+                onCommit(preview)
+                onDismiss()
+            }) { Text(stringResource(R.string.done)) }
+        },
+    )
+}
+
+/** 页内查找：输入即找，上一个/下一个，关闭清空高亮 */
+@Composable
+private fun FindInPageDialog(controller: BrowserController, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isBlank()) controller.tabManager.clearFind()
+        else controller.tabManager.findInPage(query)
+    }
+    AppDialog(
+        onDismissRequest = {
+            controller.tabManager.clearFind()
+            onDismiss()
+        },
+        title = { Text(stringResource(R.string.menu_find)) },
+        text = {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.find_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { controller.tabManager.findNext(true) }) {
+                Text(stringResource(R.string.find_next))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { controller.tabManager.findNext(false) }) {
+                    Text(stringResource(R.string.find_prev))
+                }
+                TextButton(onClick = {
+                    controller.tabManager.clearFind()
+                    onDismiss()
+                }) { Text(stringResource(R.string.close)) }
+            }
         },
     )
 }

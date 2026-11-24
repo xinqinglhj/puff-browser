@@ -37,33 +37,115 @@ class AdBlockRepository(
 
     companion object {
         private const val DIR = "adblock"
+        private const val CACHE_VERSION = 1
         private val SOURCES = listOf(
             "easylist" to "https://easylist-downloads.adblockplus.org/easylist.txt",
             "easylistchina" to "https://easylist-downloads.adblockplus.org/easylistchina.txt",
         )
     }
 
-    /** 启动时加载：filesDir 有就用文件，否则拷 assets */
+    /** 启动时加载：优先读解析缓存；无缓存再从 filesDir / assets 解析 */
     fun load() {
         scope.launch {
             val dir = File(appContext.filesDir, DIR)
-            var fromAssets = false
-            if (SOURCES.all { File(dir, it.first + ".txt").exists() }) {
-                loadIntoEngine(SOURCES.map { File(dir, it.first + ".txt").readText() }, updatedAt())
+            val fromFiles = SOURCES.all { File(dir, it.first + ".txt").exists() }
+            val ts = if (fromFiles) updatedAt() else 0L
+            val stamp = if (fromFiles) {
+                "files:$ts"
             } else {
-                fromAssets = true
-                val texts = SOURCES.mapNotNull { (name, _) ->
+                // assets 随 APK 更新，用安装时间做版本号
+                val updateTime = runCatching {
+                    appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+                }.getOrDefault(0L)
+                "assets:$updateTime"
+            }
+            val cached = readCache(dir, stamp)
+            if (cached != null) {
+                engine.replace(cached)
+                _status.value = AdBlockStatus(ruleCount = cached.ruleCount, updatedAt = ts)
+                android.util.Log.i("PuffAD", "rules loaded (cache) count=${cached.ruleCount}")
+                return@launch
+            }
+            val texts = if (fromFiles) {
+                SOURCES.map { File(dir, it.first + ".txt").readText() }
+            } else {
+                SOURCES.mapNotNull { (name, _) ->
                     runCatching {
                         appContext.assets.open("$DIR/$name.txt").bufferedReader().readText()
                     }.getOrNull()
                 }
-                loadIntoEngine(texts, 0)
             }
+            val data = AdBlockEngine.parse(texts)
+            engine.replace(data)
+            _status.value = AdBlockStatus(ruleCount = data.ruleCount, updatedAt = ts)
+            writeCache(dir, stamp, data)
             android.util.Log.i(
                 "PuffAD",
-                "rules loaded (${if (fromAssets) "assets" else "files"}) count=${engine.data.ruleCount}",
+                "rules loaded (${if (fromFiles) "files" else "assets"}) count=${data.ruleCount}",
             )
         }
+    }
+
+    // ---------- 解析结果缓存（首次解析 3MB 文本较慢，之后直接读二进制） ----------
+
+    private fun cacheFile(dir: File) = File(dir, "parsed.bin")
+
+    private fun readCache(dir: File, stamp: String): AdBlockEngine.Data? = runCatching {
+        val f = cacheFile(dir)
+        if (!f.exists()) return null
+        java.io.DataInputStream(f.inputStream().buffered()).use { input ->
+            if (input.readInt() != CACHE_VERSION) return null
+            if (input.readStr() != stamp) return null
+            val blocked = HashSet<String>(65536)
+            repeat(input.readInt()) { blocked.add(input.readStr()) }
+            val allowed = HashSet<String>(2048)
+            repeat(input.readInt()) { allowed.add(input.readStr()) }
+            val css = HashMap<String, MutableList<String>>(8192)
+            repeat(input.readInt()) {
+                val domain = input.readStr()
+                val n = input.readInt()
+                val list = ArrayList<String>(n)
+                repeat(n) { list.add(input.readStr()) }
+                css[domain] = list
+            }
+            AdBlockEngine.Data(blocked, allowed, css, input.readInt())
+        }
+    }.getOrNull()
+
+    private fun writeCache(dir: File, stamp: String, d: AdBlockEngine.Data) {
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, "parsed.bin.tmp")
+            java.io.DataOutputStream(tmp.outputStream().buffered()).use { out ->
+                out.writeInt(CACHE_VERSION)
+                out.writeStr(stamp)
+                out.writeInt(d.blockedDomains.size)
+                d.blockedDomains.forEach { out.writeStr(it) }
+                out.writeInt(d.allowedDomains.size)
+                d.allowedDomains.forEach { out.writeStr(it) }
+                out.writeInt(d.cssByDomain.size)
+                d.cssByDomain.forEach { (domain, sels) ->
+                    out.writeStr(domain)
+                    out.writeInt(sels.size)
+                    sels.forEach { out.writeStr(it) }
+                }
+                out.writeInt(d.ruleCount)
+            }
+            tmp.renameTo(cacheFile(dir))
+        }.onFailure { android.util.Log.w("PuffAD", "cache write failed", it) }
+    }
+
+    private fun java.io.DataInputStream.readStr(): String {
+        val len = readInt()
+        val b = ByteArray(len)
+        readFully(b)
+        return String(b, Charsets.UTF_8)
+    }
+
+    private fun java.io.DataOutputStream.writeStr(s: String) {
+        val b = s.toByteArray(Charsets.UTF_8)
+        writeInt(b.size)
+        write(b)
     }
 
     private fun updatedAt(): Long =
@@ -74,6 +156,7 @@ class AdBlockRepository(
         val data = AdBlockEngine.parse(texts)
         engine.replace(data)
         _status.value = AdBlockStatus(ruleCount = data.ruleCount, updatedAt = ts)
+        writeCache(File(appContext.filesDir, DIR), "files:$ts", data)
     }
 
     /** 在线更新规则（手动触发） */
@@ -88,9 +171,10 @@ class AdBlockRepository(
                     File(dir, "$name.txt").writeText(text)
                     text
                 }
+                val now = System.currentTimeMillis()
                 appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                    .edit().putLong("adblock_updated_at", System.currentTimeMillis()).apply()
-                loadIntoEngine(texts, System.currentTimeMillis())
+                    .edit().putLong("adblock_updated_at", now).commit()
+                loadIntoEngine(texts, now)
                 _status.value = _status.value.copy(updating = false)
             } catch (e: Exception) {
                 _status.value = _status.value.copy(updating = false, lastError = e.message)

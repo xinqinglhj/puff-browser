@@ -21,8 +21,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -191,18 +193,27 @@ fun SettingsScreen(controller: BrowserController) {
                 else stringResource(accentLabelRes(settings.accent)),
             ) { showAccent = true }
             SettingsItemShell("s.zoom") {
+            // 拖动中只预览缩放（不落盘），松手才写设置：避免每 tick commit + 代理重设
+            var zoomPreview by remember { mutableIntStateOf(settings.pageZoomPercent) }
+            LaunchedEffect(settings.pageZoomPercent) { zoomPreview = settings.pageZoomPercent }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.settings_zoom), style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "${settings.pageZoomPercent}%",
+                        "$zoomPreview%",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 com.felix021.puff.ui.component.StepSlider(
-                    value = settings.pageZoomPercent,
-                    onValueChange = { v -> update { s -> s.copy(pageZoomPercent = v) } },
+                    value = zoomPreview,
+                    onValueChange = { v ->
+                        zoomPreview = v
+                        controller.tabManager.previewZoom(v)
+                    },
+                    onValueChangeFinished = {
+                        update { s -> s.copy(pageZoomPercent = zoomPreview) }
+                    },
                 )
             }
             }
@@ -246,6 +257,34 @@ fun SettingsScreen(controller: BrowserController) {
                 entryId = "s.ua",
                 value = uaDisplay(settings),
             ) { showUa = true }
+            SwitchItem(
+                title = stringResource(R.string.settings_https_only),
+                entryId = "s.https_only",
+                subtitle = stringResource(R.string.https_only_desc),
+                checked = settings.httpsOnly,
+                onChange = { enabled -> update { it.copy(httpsOnly = enabled) } },
+            )
+            SwitchItem(
+                title = stringResource(R.string.settings_mixed_content),
+                entryId = "s.mixed_content",
+                subtitle = stringResource(R.string.mixed_content_desc),
+                checked = settings.allowMixedContent,
+                onChange = { enabled -> update { it.copy(allowMixedContent = enabled) } },
+            )
+            SwitchItem(
+                title = stringResource(R.string.settings_third_party_cookie),
+                entryId = "s.third_party_cookie",
+                subtitle = stringResource(R.string.third_party_cookie_desc),
+                checked = settings.allowThirdPartyCookies,
+                onChange = { enabled -> update { it.copy(allowThirdPartyCookies = enabled) } },
+            )
+            SwitchItem(
+                title = stringResource(R.string.settings_clear_on_exit),
+                entryId = "s.clear_on_exit",
+                subtitle = stringResource(R.string.clear_on_exit_desc),
+                checked = settings.clearOnExit,
+                onChange = { enabled -> update { it.copy(clearOnExit = enabled) } },
+            )
 
             SectionHeader(stringResource(R.string.section_more))
             SettingItem(

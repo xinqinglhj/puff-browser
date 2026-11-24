@@ -54,7 +54,7 @@ class BookmarkRepository(context: Context) {
         list.forEach {
             arr.put(JSONObject().put("id", it.id).put("title", it.title).put("url", it.url).put("ts", it.createdAt))
         }
-        prefs.edit().putString("bookmarks", arr.toString()).apply()
+        prefs.edit().putString("bookmarks", arr.toString()).commit()
         _bookmarks.value = list
     }
 

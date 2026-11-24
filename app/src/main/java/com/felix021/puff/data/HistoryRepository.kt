@@ -28,6 +28,10 @@ class HistoryRepository(context: Context) {
         write(_history.value.filterNot { it.url.contains("://$host/", ignoreCase = true) || it.url.endsWith("://$host", true) })
     }
 
+    fun remove(url: String) {
+        write(_history.value.filterNot { it.url == url })
+    }
+
     fun clear() = write(emptyList())
 
     /** 地址栏建议：URL 或标题包含查询串 */
@@ -50,7 +54,7 @@ class HistoryRepository(context: Context) {
         list.forEach {
             arr.put(JSONObject().put("u", it.url).put("t", it.title).put("ts", it.visitedAt))
         }
-        prefs.edit().putString("history", arr.toString()).apply()
+        prefs.edit().putString("history", arr.toString()).commit()
         _history.value = list
     }
 

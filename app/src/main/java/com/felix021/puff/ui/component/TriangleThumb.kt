@@ -53,7 +53,7 @@ private fun roundedTriangle(pts: List<Offset>, r: Float): Path {
         val p1 = cur + in1 * (r / in1.getDistance())
         val p2 = cur + in2 * (r / in2.getDistance())
         if (i == 0) path.moveTo(p1.x, p1.y) else path.lineTo(p1.x, p1.y)
-        path.quadraticBezierTo(cur.x, cur.y, p2.x, p2.y)
+        path.quadraticTo(cur.x, cur.y, p2.x, p2.y)
     }
     path.close()
     return path

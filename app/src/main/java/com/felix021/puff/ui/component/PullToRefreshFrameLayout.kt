@@ -30,7 +30,7 @@ import kotlin.math.exp
  * 指示器动效不在本类画：dragOffsetPx / refreshing 以 Compose State 暴露，
  * 由 BrowserContent 的指示器 overlay 跟随绘制（主题色 / 形状与全应用一致）。
  */
-class PullToRefreshFrameLayout @JvmOverloads constructor(
+class PullToRefreshFrameLayout(
     context: Context,
 ) : FrameLayout(context) {
 

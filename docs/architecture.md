@@ -10,25 +10,25 @@
 
 ## browser/（WebView 引擎）
 
-- `TabManager` — WebView 池（每标签一个 WebView）、标签会话恢复（`TabSessionStore`）、下载监听、JS 桥注册。Activity 销毁时无条件 `destroyAll()`（语言切换会重建 Activity）
-- `WebViewFactory` — WebView 统一配置：UA 预设解析、页面缩放（CSS zoom）、暗色强制、桌面模式
-- `BrowserWebViewClient` — 广告拦截（`shouldInterceptRequest`）、下载触发（→ `util/Downloader`）
-- `BrowserChromeClient` — 页面 alert/confirm 等系统对话框
-- `NativeBridge` — 注入页面的 `PuffBridge` JS 桥（下载、凭据保存）
-- `JsScripts.kt` — 注入脚本资产（eruda 开发者工具、字体 CSS）
+- `TabManager` — WebView 池（每标签一个 WebView）、标签会话恢复（`TabSessionStore`）、下载监听、JS 桥与 nonce 注册、页面权限结果路由、`onTrimMemory` 回收后台 WebView、页面内查找、全屏视频、文件选择回调。Activity 销毁时无条件 `destroyAll()`（语言切换会重建 Activity）。「仅 HTTPS」升级与失败回退也在此（per-tab 记录，地址栏输入/链接点击/会话恢复共用一套逻辑）
+- `WebViewFactory` — WebView 统一配置：UA 预设解析、页面缩放（CSS zoom）、暗色强制、桌面模式、混合内容/第三方 Cookie 隐私开关
+- `BrowserWebViewClient` — 广告拦截（`shouldInterceptRequest`）、下载触发（→ `util/Downloader`）、链接点击触发 HTTPS 升级（记录/回退由 `TabManager` 管理）
+- `BrowserChromeClient` — 页面 alert/confirm、`<input type=file>`、全屏视频、摄像头/麦克风/定位授权
+- `NativeBridge` — 注入页面的 `PuffBridge` JS 桥（下载、凭据保存、自动填充）；每个回调校验 per-document nonce，跨域 iframe 拿不到 nonce 即拒绝
+- `JsScripts.kt` — 注入脚本资产（eruda 开发者工具、字体/缩放 CSS、带 nonce 的下载与凭据钩子、手势触发的自动填充）
 - `AdBlockEngine` — EasyList 规则匹配（内置规则资产 + 在线更新）
 
 ## data/
 
 - `SettingsRepository` — 唯一设置源：`StateFlow<BrowserSettings>`，SharedPreferences 写盘用 **commit 而非 apply**（部分 ROM 上 apply 丢数据）。所有设置项在 `BrowserSettings` data class 上加字段 + 读写两处登记
 - `ProxyRepository` — 规则代理（JSON 持久化在 settings.proxyJson）：模式（直连/固定出口/按规则）、出口列表、规则列表、AutoProxy/gfwlist 导入
-- `SsCrypto` / `SsTunnel` — Shadowsocks 支持：AEAD 加解密 + 本地 SOCKS5 隧道（出口类型 SS 走它，系统下载等场景与规则代理共用）
+- `SsCrypto` / `SsTunnel` — Shadowsocks 支持：AEAD 加解密（标准分帧：长度块也 AEAD 加密）+ 本地 SOCKS5 隧道（出口类型 SS 走它）。仅 TCP CONNECT，无 UDP/插件；系统下载走 DownloadManager，**不经过**代理，命中代理配置时入口会提示
 - `PasswordStore` — 已保存密码，Android Keystore AES-GCM 加密（`security/CryptoBox`）
 - `BookmarkRepository` / `HistoryRepository` / `TabSessionStore` / `UaPresets` / `SearchEngines`
 
 ## ui/
 
-- `AppRoot` → `BrowserScreen`（地址栏/底栏/菜单/起始页）+ 设置二级页栈（`SettingsScreen` 内 `SubPage` 枚举：常规/显示/网站/更多/关于等）
+- `AppRoot` → `BrowserScreen`（地址栏/底栏/菜单/起始页）+ 标签/书签/历史/密码/设置页面；设置二级页栈在 `SettingsScreen` 内（`SubPage` 枚举：常规/显示/网站/更多/关于等）
 - `ui/screen/Settings*` — 每主题一个文件；通用行组件在 `SettingsCommon.kt`（`SettingItem`/`SwitchItem`/呼吸灯高亮）
 - `ui/component/` — 跨场景复用组件，**新 UI 先看这里有没有现成的**：
   - `AppDialog` 全应用统一对话框壳（text 槽自动滚动+滚动条）
@@ -42,4 +42,5 @@
 
 ## util/
 
-- `Downloader` — 系统DownloadManager 封装；入口处有通知权限 gate（`NotifPermission`：首次下载先解释再请求系统授权，拒绝则本会话不再问、下载照常）
+- `Downloader` — 系统 DownloadManager 封装；入口处有通知权限 gate（`NotifPermission`：首次下载先解释再请求系统授权，拒绝则本会话不再问、下载照常）；
+  API≤28 需存储权限（拒绝时退化到应用私有目录）；代理模式下提示系统下载不走代理

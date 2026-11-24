@@ -77,6 +77,10 @@ class ProxyRepository {
     @Volatile
     private var host = ""
 
+    /** 系统下载（DownloadManager）不经过 WebView 代理覆盖：非直连模式时需要提示用户 */
+    val blocksSystemDownload: Boolean
+        get() = settings.mode != "direct"
+
     /** 设置变化（AppContainer 收集） */
     fun apply(s: ProxySettings) {
         settings = s
@@ -186,20 +190,22 @@ class ProxyRepository {
 
         fun fromJson(raw: String?): ProxySettings = runCatching {
             val o = JSONObject(raw ?: return@runCatching ProxySettings())
+            val profiles = o.optJSONArray("profiles") ?: JSONArray()
+            val rules = o.optJSONArray("rules") ?: JSONArray()
             ProxySettings(
                 mode = o.optString("mode", "direct"),
                 autoProfileId = o.optString("autoProfileId", ""),
                 autoDefault = o.optString("autoDefault", "proxy"),
-                profiles = (0 until o.optJSONArray("profiles").length()).map { i ->
-                    val p = o.optJSONArray("profiles").getJSONObject(i)
+                profiles = (0 until profiles.length()).map { i ->
+                    val p = profiles.getJSONObject(i)
                     ProxyProfile(
                         p.optString("id"), p.optString("name"),
                         p.optString("type", "HTTP"), p.optString("host"), p.optInt("port"),
                         p.optString("method"), p.optString("password"),
                     )
                 },
-                rules = (0 until o.optJSONArray("rules").length()).map { i ->
-                    val r = o.optJSONArray("rules").getJSONObject(i)
+                rules = (0 until rules.length()).map { i ->
+                    val r = rules.getJSONObject(i)
                     ProxyRule(r.optString("pattern"), r.optString("action", "direct"))
                 },
             )
