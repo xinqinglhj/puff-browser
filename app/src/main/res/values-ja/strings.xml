@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">なし（全サイトで有効）</string>
     <string name="adblock_allowlist_count">%1$d サイトをブロックしない</string>
     <string name="adblock_allowlist_hint">許可リストは空で、広告ブロックは全サイトで有効です。\nブラウザメニューで現在のサイトのみオフにできます。</string>
+    <string name="adblock_custom">非表示にした要素</string>
+    <string name="adblock_custom_empty">なし（ページメニューから追加）</string>
+    <string name="adblock_custom_count">%1$d 件</string>
+    <string name="adblock_custom_hint">ページメニューの「広告要素を非表示」を選び、広告をタップすると永続的に非表示になります。</string>
+    <string name="ad_picker_tip">非表示にする要素をタップ</string>
+    <string name="ad_hide_done">要素を非表示にしました</string>
 
     <!-- 設定：プロキシ -->
     <string name="proxy_current_mode">現在のモード</string>
@@ -262,6 +268,7 @@
     <string name="tabs_close_all_confirm">すべてのタブを閉じますか？開いているページの進行状況は失われます。</string>
     <string name="menu_stop">読み込みを停止</string>
     <string name="menu_find">ページ内検索</string>
+    <string name="menu_hide_element">広告要素を非表示</string>
     <string name="find_hint">テキストを検索</string>
     <string name="find_prev">前へ</string>
     <string name="find_next">次へ</string>

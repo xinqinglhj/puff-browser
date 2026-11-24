@@ -39,6 +39,7 @@ internal fun AdBlockSettingsPage(controller: BrowserController, onBack: () -> Un
     val settings by controller.container.settings.settings.collectAsState()
     val adStatus by controller.container.adBlock.status.collectAsState()
     var showAllow by remember { mutableStateOf(false) }
+    var showCustom by remember { mutableStateOf(false) }
 
     val scroll = rememberScrollState()
     SubPageScaffold(stringResource(R.string.entry_adblock), onBack) { pad ->
@@ -66,6 +67,15 @@ internal fun AdBlockSettingsPage(controller: BrowserController, onBack: () -> Un
                 value = if (settings.adBlockAllowlist.isEmpty()) stringResource(R.string.adblock_allowlist_empty)
                 else stringResource(R.string.adblock_allowlist_count, settings.adBlockAllowlist.size),
             ) { showAllow = true }
+            SettingItem(
+                entryId = "a.custom",
+                title = stringResource(R.string.adblock_custom),
+                value = if (settings.adBlockCustom.isEmpty()) {
+                    stringResource(R.string.adblock_custom_empty)
+                } else {
+                    stringResource(R.string.adblock_custom_count, settings.adBlockCustom.values.sumOf { it.size })
+                },
+            ) { showCustom = true }
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -79,6 +89,74 @@ internal fun AdBlockSettingsPage(controller: BrowserController, onBack: () -> Un
             onDismiss = { showAllow = false },
         )
     }
+
+    if (showCustom) {
+        AdCustomDialog(
+            custom = settings.adBlockCustom,
+            onRemove = { host, sel ->
+                controller.container.settings.update { s ->
+                    val next = s.adBlockCustom.toMutableMap()
+                    val list = next[host].orEmpty() - sel
+                    if (list.isEmpty()) next.remove(host) else next[host] = list
+                    s.copy(adBlockCustom = next)
+                }
+            },
+            onDismiss = { showCustom = false },
+        )
+    }
+}
+
+/** 手动屏蔽的元素：按站点列出选择器，可逐条移除 */
+@Composable
+private fun AdCustomDialog(
+    custom: Map<String, List<String>>,
+    onRemove: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.adblock_custom)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.adblock_custom_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (custom.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.adblock_custom_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                custom.toSortedMap().forEach { (host, sels) ->
+                    Text(
+                        host,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                    sels.forEach { sel ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(sel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            IconButton(onClick = { onRemove(host, sel) }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.remove),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+    )
 }
 
 /** 广告拦截站点白名单管理 */

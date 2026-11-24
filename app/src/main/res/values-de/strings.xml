@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">Leer (auf allen Seiten aktiv)</string>
     <string name="adblock_allowlist_count">%1$d Seiten nicht blockiert</string>
     <string name="adblock_allowlist_hint">Whitelist ist leer; die Werbeblockierung ist auf allen Seiten aktiv.\nIm Browser-Menü kann sie für die aktuelle Seite deaktiviert werden.</string>
+    <string name="adblock_custom">Ausgeblendete Elemente</string>
+    <string name="adblock_custom_empty">Keine (im Seitenmenü hinzufügen)</string>
+    <string name="adblock_custom_count">%1$d Einträge</string>
+    <string name="adblock_custom_hint">Im Seitenmenü „Werbeelement ausblenden“ wählen und das Werbeelement antippen, um es dauerhaft auszublenden.</string>
+    <string name="ad_picker_tip">Element antippen, um es auszublenden</string>
+    <string name="ad_hide_done">Element ausgeblendet</string>
 
     <!-- Einstellungen: Proxy -->
     <string name="proxy_current_mode">Aktueller Modus</string>
@@ -261,6 +267,7 @@
     <string name="tabs_close_all_confirm">Alle Tabs schließen? Der Fortschritt offener Seiten geht verloren.</string>
     <string name="menu_stop">Laden stoppen</string>
     <string name="menu_find">Auf Seite suchen</string>
+    <string name="menu_hide_element">Werbeelement ausblenden</string>
     <string name="find_hint">Text suchen</string>
     <string name="find_prev">Vorheriger</string>
     <string name="find_next">Nächster</string>

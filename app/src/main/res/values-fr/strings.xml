@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">Vide (actif sur tous les sites)</string>
     <string name="adblock_allowlist_count">%1$d sites non bloqués</string>
     <string name="adblock_allowlist_hint">Liste blanche vide ; le blocage est actif sur tous les sites.\nLe menu du navigateur permet de le désactiver pour le site actuel.</string>
+    <string name="adblock_custom">Éléments masqués</string>
+    <string name="adblock_custom_empty">Aucun (ajoutez-en depuis le menu de la page)</string>
+    <string name="adblock_custom_count">%1$d éléments</string>
+    <string name="adblock_custom_hint">Dans le menu de la page, choisissez « Masquer l\'élément publicitaire » puis touchez la publicité pour la masquer définitivement.</string>
+    <string name="ad_picker_tip">Touchez l\'élément à masquer</string>
+    <string name="ad_hide_done">Élément masqué</string>
 
     <!-- Réglages : proxy -->
     <string name="proxy_current_mode">Mode actuel</string>
@@ -261,6 +267,7 @@
     <string name="tabs_close_all_confirm">Fermer tous les onglets ? La progression des pages ouvertes sera perdue.</string>
     <string name="menu_stop">Arrêter le chargement</string>
     <string name="menu_find">Rechercher dans la page</string>
+    <string name="menu_hide_element">Masquer l\'élément publicitaire</string>
     <string name="find_hint">Rechercher un texte</string>
     <string name="find_prev">Précédent</string>
     <string name="find_next">Suivant</string>

@@ -51,4 +51,11 @@ class NativeBridge(
         if (!trusted(nonce)) return
         tabManager.requestAutofill(tabId)
     }
+
+    /** 元素屏蔽取词：页面回传唯一选择器，按当前站点保存 */
+    @JavascriptInterface
+    fun onPickAdElement(nonce: String, selector: String) {
+        if (!trusted(nonce)) return
+        tabManager.pickAdElement(tabId, selector)
+    }
 }

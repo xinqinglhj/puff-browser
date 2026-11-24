@@ -53,6 +53,9 @@ class TabManager(
     /** 各标签当前主文档 host：子资源白名单判断必须按所属标签取，避免后台标签串味 */
     private val pageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** 各标签当前文档已注入的广告隐藏 CSS：commitVisible/onPageFinished 双回调时不重复注入 */
+    private val injectedAdCss = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /** 当前已 resume 的 WebView，避免重复 onResume/onPause */
     private var resumedWv: WebView? = null
 
@@ -235,7 +238,10 @@ class TabManager(
 
     /** 主文档开始导航：轮换 nonce，旧文档（含其 iframe）的 hook 立即失效 */
     fun rotateNonce(tabId: String): String =
-        UUID.randomUUID().toString().also { nonces[tabId] = it }
+        UUID.randomUUID().toString().also {
+            nonces[tabId] = it
+            injectedAdCss.remove(tabId)
+        }
 
     internal fun refreshCurrentHost(tabId: String, url: String?) {
         if (url.isNullOrEmpty()) return
@@ -250,7 +256,9 @@ class TabManager(
 
     /** 广告拦截生效状态的指纹（开关 + 白名单） */
     private fun BrowserSettings.adBlockKey(): String =
-        (if (adBlockEnabled) "on|" else "off|") + adBlockAllowlist.sorted().joinToString(",")
+        (if (adBlockEnabled) "on|" else "off|") + adBlockAllowlist.sorted().joinToString(",") +
+            "|" + adBlockCustom.entries.sortedBy { it.key }
+            .joinToString(";") { it.key + "=" + it.value.joinToString(" ") }
 
     val current: TabState? get() = _tabs.value.firstOrNull { it.id == _currentId.value }
     val currentWebView: WebView? get() = _currentId.value?.let { webViews[it] }
@@ -600,9 +608,65 @@ class TabManager(
         val css = if (s.adBlockEnabled && host.isNotEmpty() &&
             s.adBlockAllowlist.none { host == it || host.endsWith(".$it") }
         ) {
-            container.adBlockEngine.hideCss(host)
+            container.adBlockEngine.hideCss(host) + customHideCss(s, host)
         } else ""
+        val id = wv.tag as? String
+        if (id != null) {
+            if (css == injectedAdCss[id]) return
+            if (css.isEmpty()) injectedAdCss.remove(id) else injectedAdCss[id] = css
+        }
         wv.evaluateJavascript(JsScripts.styleCss("nv-adhide", css), null)
+    }
+
+    /** 用户手动屏蔽的选择器（每 20 条一条规则，坏选择器只影响所在块） */
+    private fun customHideCss(s: BrowserSettings, host: String): String {
+        val sels = s.adBlockCustom[host] ?: return ""
+        if (sels.isEmpty()) return ""
+        return sels.chunked(20).joinToString("") { chunk ->
+            chunk.joinToString(",") + "{display:none!important;visibility:hidden!important;}"
+        }
+    }
+
+    /** 元素屏蔽：进入页面取词模式（点选元素后由 PuffBridge 回传选择器） */
+    fun startAdElementPicker() {
+        val wv = currentWebView ?: return
+        val id = wv.tag as? String ?: return
+        val url = urlOf(id) ?: return
+        if (UrlUtils.isHome(url)) return
+        wv.evaluateJavascript(
+            JsScripts.adElementPicker(
+                nonceFor(id),
+                context.getString(R.string.ad_picker_tip),
+                context.getString(R.string.cancel),
+            ),
+            null,
+        )
+    }
+
+    /** 页面取词回传：按当前 host 保存选择器并立即重注入 */
+    fun pickAdElement(tabId: String, selector: String) {
+        val sel = selector.trim()
+        val url = urlOf(tabId) ?: return
+        val host = UrlUtils.hostOf(url)
+        if (host.isEmpty() || !isValidCustomSelector(sel)) return
+        val s = container.settings.current
+        val list = (s.adBlockCustom[host].orEmpty() + sel).distinct().takeLast(MAX_CUSTOM_PER_HOST)
+        container.settings.update {
+            it.copy(adBlockCustom = it.adBlockCustom + (host to list))
+        }
+        webViews[tabId]?.let { injectAdHide(it, url) }
+        handler.post {
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.ad_hide_done), android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun isValidCustomSelector(sel: String): Boolean {
+        if (sel.isEmpty() || sel.length > 200) return false
+        if (sel.any { it == '{' || it == '}' || it == ';' || it == '@' || it == '\n' || it == '\r' }) return false
+        if (sel.contains(":has(") || sel.contains(":is(") || sel.contains(":where(")) return false
+        return true
     }
 
     /** 记录浏览历史（同 URL 更新时间，标题取当前标签标题）；同 URL 1.5s 内双回调只记一次 */
@@ -733,6 +797,9 @@ class TabManager(
     companion object {
         /** 标签上限：广告弹窗无法无限刷标签 */
         const val MAX_TABS = 30
+
+        /** 单站点手动屏蔽选择器上限（防止误点撑爆注入 CSS） */
+        const val MAX_CUSTOM_PER_HOST = 100
     }
 
     // ---------- 持久化 ----------

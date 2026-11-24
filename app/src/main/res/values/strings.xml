@@ -49,6 +49,7 @@
     <string name="menu_reload">刷新</string>
     <string name="menu_stop">停止加载</string>
     <string name="menu_find">页内查找</string>
+    <string name="menu_hide_element">屏蔽广告元素</string>
     <string name="find_hint">查找内容</string>
     <string name="find_prev">上一个</string>
     <string name="find_next">下一个</string>
@@ -221,6 +222,12 @@
     <string name="adblock_allowlist_empty">无（全部站点生效）</string>
     <string name="adblock_allowlist_count">%1$d 个站点不拦截</string>
     <string name="adblock_allowlist_hint">白名单为空，广告拦截在所有站点生效。\n浏览器菜单里可对当前站点单独关闭。</string>
+    <string name="adblock_custom">已屏蔽的元素</string>
+    <string name="adblock_custom_empty">无（可在网页菜单里点选添加）</string>
+    <string name="adblock_custom_count">%1$d 条</string>
+    <string name="adblock_custom_hint">在网页菜单选择「屏蔽广告元素」，点选页面上的广告即可永久隐藏。</string>
+    <string name="ad_picker_tip">点选要屏蔽的元素</string>
+    <string name="ad_hide_done">已屏蔽该元素</string>
 
     <!-- 设置：代理 -->
     <string name="proxy_current_mode">当前模式</string>

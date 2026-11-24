@@ -18,8 +18,11 @@ class BrowserWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val scheme = request.url.scheme?.lowercase()
-        if (scheme == "http" && request.isForMainFrame) {
+        if ((scheme == "http" || scheme == "https") && request.isForMainFrame) {
             val url = request.url.toString()
+            // 注入广告的点击劫持用 window.location 跳到轮换域名；主文档不进
+            // shouldInterceptRequest，只能在这里取消，否则会整页跳走。
+            if (blockedNavigation(url)) return true
             val upgraded = tm.upgradeToHttps(tabId, url)
             if (upgraded != url) {
                 view.loadUrl(upgraded)
@@ -37,6 +40,16 @@ class BrowserWebViewClient(
                 true
             }
         }
+    }
+
+    private fun blockedNavigation(url: String): Boolean {
+        val s = tm.container.settings.current
+        if (!s.adBlockEnabled) return false
+        val pageHost = tm.pageHostOf(tabId)
+        if (pageHost.isNotEmpty() &&
+            s.adBlockAllowlist.any { pageHost == it || pageHost.endsWith(".$it") }
+        ) return false
+        return tm.container.adBlockEngine.shouldBlock(url)
     }
 
     /** 广告拦截：子资源请求命中规则时返回空响应（主文档永不拦）。

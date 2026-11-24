@@ -45,6 +45,8 @@
   ```
 - `adb root` 重启 adbd 会**清空所有 reverse 转发**，之前 `adb reverse --list` 为空时先补回来（下载/本地页面全走 reverse）
 - 失败的 TLS 导航（如 https 打 400/断连）后，模拟器 WebView 有时「JS 在跑但画面全白」，force-stop 重启应用即恢复，不是应用渲染 bug
+- 注入 CSS/重载的瞬间偶发坏 tile 黑块（截图里一块纯黑、内容其实已生效），再重载或等待重绘即恢复；
+  验收隐藏效果不要只看这一帧，用布局位移（后续元素上移）和 `settings.xml` 的 `adblock_custom` 交叉确认
 - 验收 HTTPS-only 回退时，看本机 http.server 日志最直接：升级请求是 TLS ClientHello 被当 HTTP 解析 → `code 400, message Bad request version`，
   随后紧跟一条正常 `GET ... 200/304` 即回退成功（页面 console 的 `location.protocol` 也可从 logcat 的 `PuffJS` 看到）
 
@@ -72,3 +74,20 @@
 - **下载提示**：代理/SS 模式下点下载 → Toast「系统下载不走代理」，下载本身仍尝试进行
 - **SS 互通**：对真实 shadowsocks-libev 服务端（aes-256-gcm / chacha20-ietf-poly1305）建连，
   能正常出网——长度块必须 AEAD 加密（`SsCipher.seal` 分帧），旧版明文长度前缀会被服务端断开
+- **广告元素隐藏**：本地页面准备通用选择器命中的块（如 `#Ad_windows`、`#MyMoveAd`）和普通内容块；
+  加载后广告块不占位、内容块保留 → 菜单「对本网站禁用广告」重载后广告块出现 → 再开启恢复隐藏
+- **手动元素屏蔽**：菜单「屏蔽广告元素」→ 底部提示条 → 点目标元素 → Toast；重载后仍隐藏，
+  `run-as <pkg> cat shared_prefs/settings.xml` 可见 `adblock_custom={"<host>":["<selector>"]}`；
+  设置→广告拦截→手动屏蔽列表可删除，删除后重载元素恢复；提示条上的「取消」可退出取词
+- **路径级规则**：JVM 单测 `AdBlockEngineTest` 覆盖 `||host/path`、`*`/`^` 通配与 `@@` 例外；真机可用本地
+  `/path/ad.js` 页面确认命中（控制台/服务器日志看请求是否发出）
+- **注入广告联盟**：本地 `www/injector.html` 复刻 40 个 `opacity:0.01` 固定层 + 「跳转到
+  `24gc.qiq15od.com:8005/cc/…`」按钮。验证两点：①点 AD-JUMP 后 3 秒 URL **不变**（主框架被
+  `shouldOverrideUrlLoading` 取消，否则会整页跳走）；②点 OK-JUMP 正常进入 `/ok.html`（不误伤）。
+  主机用 `www.guobayu.com` hosts 映射到本地时，页面 css 自检行应显示 `HIDDEN`（站点级元素隐藏生效）
+- **补充规则恒生效**：`puff_extra.txt` 与在线 EasyList 合并解析；JVM 单测覆盖真实抓包域名（带
+  `:8005/:9179` 非标准端口）与 `||mh-ys.cc/models/uummhip_` 路径，并断言不误拦站点主文档
+- **真实站点 A/B**：对 `mh-ys.cc` / `www.xiyilou.com` / `www.guobayu.com/SEO/6191.html`，
+  用设置→「本站不拦截广告」开关（或 debug 包 `run-as` 改 `adblock_allowlist` 后重启）切换过滤，
+  同一页面/滚动位置对比：关闭时顶/底 banner 出现，开启后消失且正文与图片正常。模拟器 TCP 外网可用
+  （ICMP 不通不代表断网，可用 `toybox nc <ip> 80` 验证）。

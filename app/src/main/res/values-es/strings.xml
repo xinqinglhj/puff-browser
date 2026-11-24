@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">Vacía (activa en todos los sitios)</string>
     <string name="adblock_allowlist_count">%1$d sitios sin bloquear</string>
     <string name="adblock_allowlist_hint">La lista blanca está vacía; el bloqueo está activo en todos los sitios.\nEl menú del navegador puede desactivarlo solo para el sitio actual.</string>
+    <string name="adblock_custom">Elementos ocultos</string>
+    <string name="adblock_custom_empty">Ninguno (añádelo desde el menú de la página)</string>
+    <string name="adblock_custom_count">%1$d elementos</string>
+    <string name="adblock_custom_hint">En el menú de la página elige «Ocultar elemento publicitario» y toca el anuncio para ocultarlo de forma permanente.</string>
+    <string name="ad_picker_tip">Toca el elemento que quieres ocultar</string>
+    <string name="ad_hide_done">Elemento oculto</string>
 
     <!-- Ajustes: proxy -->
     <string name="proxy_current_mode">Modo actual</string>
@@ -261,6 +267,7 @@
     <string name="tabs_close_all_confirm">¿Cerrar todas las pestañas? Se perderá el progreso de las páginas abiertas.</string>
     <string name="menu_stop">Detener carga</string>
     <string name="menu_find">Buscar en la página</string>
+    <string name="menu_hide_element">Ocultar elemento publicitario</string>
     <string name="find_hint">Buscar texto</string>
     <string name="find_prev">Anterior</string>
     <string name="find_next">Siguiente</string>

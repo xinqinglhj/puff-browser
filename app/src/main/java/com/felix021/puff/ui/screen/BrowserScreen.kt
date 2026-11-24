@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -758,6 +759,14 @@ private fun BrowserMenuContent(
                         }
                         controller.tabManager.reloadCurrent()
                     }
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_hide_element)) },
+                leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) },
+                onClick = {
+                    onDismiss()
+                    controller.tabManager.startAdElementPicker()
                 },
             )
         }

@@ -1,0 +1,29 @@
+! Puff 补充规则（内置，随 APK 更新；EasyList 在线更新不会覆盖）
+! 目标：EasyList 收录滞后/轮换域名的动态注入广告联盟。均为请求域级或站点级规则，
+! 命中后子资源返回空响应、主框架跳转直接取消（见 BrowserWebViewClient）。
+!
+! 狗狗联盟（gglm.dog）注入器：页面内混淆脚本先铺隐形点击层，再从轮换域名拉取
+! banner 加载器（路径 /d/<id>、/cc/<id>、/sc/<id>），日期前缀每天变化，故按父域拦截。
+||qiq15od.com^
+||82gd88v.com^
+||nwbu4hw.com^
+||coief5g.com^
+||0v3zxl6.com^
+||1ut8hmb.com^
+||u5ztyuu.com^
+!
+! 影视站同族注入器（mh-ys.cc 等）：脚本地址 /models/uummhip_*.js，
+! 加载器与点击跳转走 uxawyas/grmxqjo/vyjxalg/owiuhlr 等轮换父域，WebSocket 走 mapjwym/kutbpyp。
+||uxawyas.com^
+||grmxqjo.com^
+||g5mxqjo.com^
+||vyjxalg.com^
+||owiuhlr.com^
+||mapjwym.net^
+||kutbpyp.net^
+||mh-ys.cc/models/uummhip_
+!
+! 隐形点击劫持层（9.6vw×7.96875vw 网格，opacity 0.01）只在这类站点出现，站点级隐藏，
+! 避免误伤其他站点的入场动画容器。两种序列化写法都写入，兼容不同内核。
+xiyilou.com,guobayu.com##*[style*="opacity:0.01"]
+xiyilou.com,guobayu.com##*[style*="opacity: 0.01"]

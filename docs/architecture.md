@@ -10,13 +10,14 @@
 
 ## browser/（WebView 引擎）
 
-- `TabManager` — WebView 池（每标签一个 WebView）、标签会话恢复（`TabSessionStore`）、下载监听、JS 桥与 nonce 注册、页面权限结果路由、`onTrimMemory` 回收后台 WebView、页面内查找、全屏视频、文件选择回调。Activity 销毁时无条件 `destroyAll()`（语言切换会重建 Activity）。「仅 HTTPS」升级与失败回退也在此（per-tab 记录，地址栏输入/链接点击/会话恢复共用一套逻辑）
+- `TabManager` — WebView 池（每标签一个 WebView）、标签会话恢复（`TabSessionStore`）、下载监听、JS 桥与 nonce 注册、页面权限结果路由、`onTrimMemory` 回收后台 WebView、页面内查找、全屏视频、文件选择回调。Activity 销毁时无条件 `destroyAll()`（语言切换会重建 Activity）。「仅 HTTPS」升级与失败回退也在此（per-tab 记录，地址栏输入/链接点击/会话恢复共用一套逻辑）。广告隐藏 CSS 按标签记录已注入内容（`commitVisible`/`onPageFinished` 双回调去重），元素取词选择器按 host 持久化在 `adBlockCustom`（每站上限 100 条）
 - `WebViewFactory` — WebView 统一配置：UA 预设解析、页面缩放（CSS zoom）、暗色强制、桌面模式、混合内容/第三方 Cookie 隐私开关
-- `BrowserWebViewClient` — 广告拦截（`shouldInterceptRequest`）、下载触发（→ `util/Downloader`）、链接点击触发 HTTPS 升级（记录/回退由 `TabManager` 管理）
+- `BrowserWebViewClient` — 广告拦截（子资源 `shouldInterceptRequest` 返回空响应；主框架导航命中规则时在 `shouldOverrideUrlLoading` 直接取消，防注入脚本的点击劫持跳转）、下载触发（→ `util/Downloader`）、链接点击触发 HTTPS 升级（记录/回退由 `TabManager` 管理）
 - `BrowserChromeClient` — 页面 alert/confirm、`<input type=file>`、全屏视频、摄像头/麦克风/定位授权
 - `NativeBridge` — 注入页面的 `PuffBridge` JS 桥（下载、凭据保存、自动填充）；每个回调校验 per-document nonce，跨域 iframe 拿不到 nonce 即拒绝
-- `JsScripts.kt` — 注入脚本资产（eruda 开发者工具、字体/缩放 CSS、带 nonce 的下载与凭据钩子、手势触发的自动填充）
-- `AdBlockEngine` — EasyList 规则匹配（内置规则资产 + 在线更新）
+- `JsScripts.kt` — 注入脚本资产（eruda 开发者工具、字体/缩放 CSS、带 nonce 的下载与凭据钩子、手势触发的自动填充、元素取词覆盖层）
+- `AdBlockEngine` — EasyList/EasyList China 匹配：域名 + 路径级（`*`/`^` 通配）拦截与例外（`@@`），通用/多域元素隐藏（`##`，支持 `~` 排除与 `#@#` 例外，选择器清洗后分块注入），内置规则资产 + 手动更新
+- `AdBlockRepository` — 规则加载/在线更新：assets 预置（两份 EasyList）之外**恒定追加 `puff_extra.txt`**（EasyList 未收录的轮换广告域名、站点注入脚本路径、隐形劫持层站点级隐藏），在线更新后仍生效；解析结果按「来源 + 补充规则哈希」缓存到 filesDir
 
 ## data/
 

@@ -79,6 +79,7 @@ internal val SETTINGS_ENTRIES: List<SearchEntry> = listOf(
     SearchEntry("a.switch", R.string.adblock_switch, "广告拦截总开关", listOf("开关", "总开关", "enable", "关闭广告", "启用", "停用"), SubPage.AdBlock),
     SearchEntry("a.update", R.string.adblock_update, "在线更新 EasyList 规则库", listOf("更新", "update", "规则库", "easylist", "刷新", "升级"), SubPage.AdBlock),
     SearchEntry("a.allowlist", R.string.adblock_allowlist, "对某些站点不拦截广告", listOf("白名单", "whitelist", "不拦截", "例外", "exclude", "allowlist", "放行"), SubPage.AdBlock),
+    SearchEntry("a.custom", R.string.adblock_custom, "手动屏蔽的页面元素选择器", listOf("元素", "屏蔽", "隐藏", "hide", "element", "picker", "广告元素", "手动"), SubPage.AdBlock),
     // 代理页
     SearchEntry("p.mode", R.string.proxy_current_mode, "直连 / 固定出口 / 自动切换", listOf("模式", "mode", "直连", "自动切换", "固定", "切换"), SubPage.Proxy),
     SearchEntry("p.outlets", R.string.proxy_outlets, "配置 HTTP / SOCKS5 代理服务器", listOf("出口", "outlet", "节点", "服务器", "server", "socks", "host", "port", "端口", "添加节点"), SubPage.Proxy),

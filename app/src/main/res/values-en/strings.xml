@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">None (active on all sites)</string>
     <string name="adblock_allowlist_count">%1$d sites not blocked</string>
     <string name="adblock_allowlist_hint">Allowlist is empty; ad blocking is active on all sites.\nThe browser menu can turn it off for the current site.</string>
+    <string name="adblock_custom">Hidden elements</string>
+    <string name="adblock_custom_empty">None (add from the page menu)</string>
+    <string name="adblock_custom_count">%1$d items</string>
+    <string name="adblock_custom_hint">In the page menu choose “Hide ad element”, then tap the ad to hide it permanently.</string>
+    <string name="ad_picker_tip">Tap the element to hide</string>
+    <string name="ad_hide_done">Element hidden</string>
 
     <!-- Settings: proxy -->
     <string name="proxy_current_mode">Current mode</string>
@@ -262,6 +268,7 @@
     <string name="tabs_close_all_confirm">Close all tabs? Progress on open pages will be lost.</string>
     <string name="menu_stop">Stop loading</string>
     <string name="menu_find">Find in page</string>
+    <string name="menu_hide_element">Hide ad element</string>
     <string name="find_hint">Find text</string>
     <string name="find_prev">Previous</string>
     <string name="find_next">Next</string>

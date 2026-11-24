@@ -177,6 +177,153 @@ object JsScripts {
         return styleCss("nv-font", rule)
     }
 
+    /**
+     * 元素屏蔽取词：高亮悬停/点中的元素，点选后生成唯一 CSS 选择器交给原生保存。
+     * 选择器回传走 PuffBridge.onPickAdElement（带 nonce，只接受本脚本注入的页面）。
+     */
+    fun adElementPicker(nonce: String, tip: String, cancel: String): String {
+        val n = JSONObject.quote(nonce)
+        val t = JSONObject.quote(tip)
+        val c = JSONObject.quote(cancel)
+        return """
+        (function () {
+          if (window.__nvPicker && window.__nvPicker.cancel) window.__nvPicker.cancel();
+          var NONCE = $n;
+          var box = document.createElement('div');
+          box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #ff5722;background:rgba(255,87,34,0.15);display:none;box-sizing:border-box;';
+          var bar = document.createElement('div');
+          bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:rgba(0,0,0,0.85);color:#fff;font:14px sans-serif;padding:12px 16px;text-align:center;';
+          var tipEl = document.createElement('span');
+          tipEl.textContent = $t;
+          var cancelEl = document.createElement('span');
+          cancelEl.textContent = $c;
+          cancelEl.style.cssText = 'display:inline-block;margin-left:18px;color:#ff8a65;text-decoration:underline;';
+          bar.appendChild(tipEl);
+          bar.appendChild(cancelEl);
+          var cur = null;
+          function inBar(e) { var el = e.target; return !!el && (el === bar || bar.contains(el)); }
+          function ours(el) { return el === box || el === bar || bar.contains(el); }
+          function show(el) {
+            if (!el || ours(el) || el === document.documentElement || el === document.body) return;
+            cur = el;
+            var r = el.getBoundingClientRect();
+            box.style.display = 'block';
+            box.style.left = r.left + 'px';
+            box.style.top = r.top + 'px';
+            box.style.width = r.width + 'px';
+            box.style.height = r.height + 'px';
+          }
+          function at(x, y) {
+            var el = document.elementFromPoint(x, y);
+            if (el) show(el);
+          }
+          function point(e) {
+            var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+            return t ? { x: t.clientX, y: t.clientY } : { x: e.clientX, y: e.clientY };
+          }
+          function esc(s) {
+            if (window.CSS && CSS.escape) return CSS.escape(s);
+            var out = '';
+            for (var i = 0; i < s.length; i++) {
+              var c = s.charAt(i);
+              if (/[a-zA-Z0-9_-]/.test(c)) out += c;
+              else out += String.fromCharCode(92) + c;
+            }
+            return out;
+          }
+          function uniq(sel) {
+            try { return document.querySelectorAll(sel).length === 1; } catch (e) { return false; }
+          }
+          function pathOf(el) {
+            if (el.id) {
+              var idSel = '#' + esc(el.id);
+              if (uniq(idSel)) return idSel;
+            }
+            var parts = [];
+            var node = el;
+            var depth = 0;
+            while (node && node.nodeType === 1 && depth < 5) {
+              var part = node.tagName.toLowerCase();
+              var cls = (typeof node.className === 'string') ? node.className.trim() : '';
+              if (cls) {
+                var names = cls.split(/\s+/).slice(0, 3);
+                for (var i = 0; i < names.length; i++) part += '.' + esc(names[i]);
+              }
+              var parent = node.parentElement;
+              if (parent) {
+                var same = [];
+                for (var j = 0; j < parent.children.length; j++) {
+                  if (parent.children[j].tagName === node.tagName) same.push(parent.children[j]);
+                }
+                if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(node) + 1) + ')';
+              }
+              parts.unshift(part);
+              var sel = parts.join(' > ');
+              if (uniq(sel)) return sel;
+              node = parent;
+              depth++;
+            }
+            return parts.join(' > ');
+          }
+          function pick() {
+            if (!cur) return;
+            var sel = pathOf(cur);
+            cleanup();
+            if (!sel || sel.length > 200) return;
+            try { PuffBridge.onPickAdElement(NONCE, sel); } catch (e) {}
+          }
+          function onTouchStart(e) {
+            if (inBar(e)) return;
+            var p = point(e);
+            at(p.x, p.y);
+          }
+          function onTouchEnd(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (inBar(e)) { cleanup(); return; }
+            var p = point(e);
+            at(p.x, p.y);
+            pick();
+          }
+          function onMove(e) {
+            if (inBar(e)) return;
+            var p = point(e);
+            at(p.x, p.y);
+          }
+          function onClick(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (inBar(e)) { cleanup(); return; }
+            var p = point(e);
+            at(p.x, p.y);
+            pick();
+          }
+          function onKey(e) {
+            if (e.key === 'Escape') { e.preventDefault(); cleanup(); }
+          }
+          function cleanup() {
+            document.removeEventListener('touchstart', onTouchStart, true);
+            document.removeEventListener('touchend', onTouchEnd, true);
+            document.removeEventListener('mousemove', onMove, true);
+            document.removeEventListener('click', onClick, true);
+            document.removeEventListener('keydown', onKey, true);
+            if (box.parentNode) box.parentNode.removeChild(box);
+            if (bar.parentNode) bar.parentNode.removeChild(bar);
+            cur = null;
+            window.__nvPicker = null;
+          }
+          document.documentElement.appendChild(box);
+          document.documentElement.appendChild(bar);
+          document.addEventListener('touchstart', onTouchStart, true);
+          document.addEventListener('touchend', onTouchEnd, true);
+          document.addEventListener('mousemove', onMove, true);
+          document.addEventListener('click', onClick, true);
+          document.addEventListener('keydown', onKey, true);
+          window.__nvPicker = { cancel: cleanup };
+        })();
+        """.trimIndent()
+    }
+
     /** 自动填充：走原生 value setter + 派发 input/change 事件，兼容 React/Vue 受控输入 */
     fun autofill(username: String, password: String): String {
         val payload = JSONObject().put("u", username).put("p", password).toString()

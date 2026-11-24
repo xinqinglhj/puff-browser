@@ -37,12 +37,18 @@ class AdBlockRepository(
 
     companion object {
         private const val DIR = "adblock"
-        private const val CACHE_VERSION = 1
+        private const val CACHE_VERSION = 3
+        /** 内置补充规则：EasyList 未收录的轮换广告域名/站点补丁，在线更新后依然生效 */
+        private const val EXTRA = "puff_extra.txt"
         private val SOURCES = listOf(
             "easylist" to "https://easylist-downloads.adblockplus.org/easylist.txt",
             "easylistchina" to "https://easylist-downloads.adblockplus.org/easylistchina.txt",
         )
     }
+
+    private fun extraRules(): String = runCatching {
+        appContext.assets.open("$DIR/$EXTRA").bufferedReader().use { it.readText() }
+    }.getOrDefault("")
 
     /** 启动时加载：优先读解析缓存；无缓存再从 filesDir / assets 解析 */
     fun load() {
@@ -50,7 +56,8 @@ class AdBlockRepository(
             val dir = File(appContext.filesDir, DIR)
             val fromFiles = SOURCES.all { File(dir, it.first + ".txt").exists() }
             val ts = if (fromFiles) updatedAt() else 0L
-            val stamp = if (fromFiles) {
+            val extra = extraRules()
+            val baseStamp = if (fromFiles) {
                 "files:$ts"
             } else {
                 // assets 随 APK 更新，用安装时间做版本号
@@ -59,6 +66,8 @@ class AdBlockRepository(
                 }.getOrDefault(0L)
                 "assets:$updateTime"
             }
+            // 补充规则改动也要让缓存失效
+            val stamp = "$baseStamp:${extra.hashCode().toString(16)}"
             val cached = readCache(dir, stamp)
             if (cached != null) {
                 engine.replace(cached)
@@ -66,7 +75,7 @@ class AdBlockRepository(
                 android.util.Log.i("PuffAD", "rules loaded (cache) count=${cached.ruleCount}")
                 return@launch
             }
-            val texts = if (fromFiles) {
+            val base = if (fromFiles) {
                 SOURCES.map { File(dir, it.first + ".txt").readText() }
             } else {
                 SOURCES.mapNotNull { (name, _) ->
@@ -75,7 +84,7 @@ class AdBlockRepository(
                     }.getOrNull()
                 }
             }
-            val data = AdBlockEngine.parse(texts)
+            val data = AdBlockEngine.parse(base + extra)
             engine.replace(data)
             _status.value = AdBlockStatus(ruleCount = data.ruleCount, updatedAt = ts)
             writeCache(dir, stamp, data)
@@ -100,15 +109,17 @@ class AdBlockRepository(
             repeat(input.readInt()) { blocked.add(input.readStr()) }
             val allowed = HashSet<String>(2048)
             repeat(input.readInt()) { allowed.add(input.readStr()) }
-            val css = HashMap<String, MutableList<String>>(8192)
-            repeat(input.readInt()) {
-                val domain = input.readStr()
-                val n = input.readInt()
-                val list = ArrayList<String>(n)
-                repeat(n) { list.add(input.readStr()) }
-                css[domain] = list
-            }
-            AdBlockEngine.Data(blocked, allowed, css, input.readInt())
+            val blockedPaths = input.readStrListMap(4096)
+            val allowedPaths = input.readStrListMap(512)
+            val css = input.readStrListMap(8192)
+            val cssExc = input.readStrListMap(1024)
+            val cssDomainExc = input.readStrListMap(1024)
+            val generic = ArrayList<String>(16384)
+            repeat(input.readInt()) { generic.add(input.readStr()) }
+            AdBlockEngine.Data(
+                blocked, allowed, blockedPaths, allowedPaths,
+                css, cssExc, cssDomainExc, generic, input.readInt(),
+            )
         }
     }.getOrNull()
 
@@ -123,12 +134,13 @@ class AdBlockRepository(
                 d.blockedDomains.forEach { out.writeStr(it) }
                 out.writeInt(d.allowedDomains.size)
                 d.allowedDomains.forEach { out.writeStr(it) }
-                out.writeInt(d.cssByDomain.size)
-                d.cssByDomain.forEach { (domain, sels) ->
-                    out.writeStr(domain)
-                    out.writeInt(sels.size)
-                    sels.forEach { out.writeStr(it) }
-                }
+                out.writeStrListMap(d.blockedPaths)
+                out.writeStrListMap(d.allowedPaths)
+                out.writeStrListMap(d.cssByDomain)
+                out.writeStrListMap(d.cssExceptions)
+                out.writeStrListMap(d.cssDomainExceptions)
+                out.writeInt(d.genericCss.size)
+                d.genericCss.forEach { out.writeStr(it) }
                 out.writeInt(d.ruleCount)
             }
             tmp.renameTo(cacheFile(dir))
@@ -142,6 +154,27 @@ class AdBlockRepository(
         return String(b, Charsets.UTF_8)
     }
 
+    private fun java.io.DataInputStream.readStrListMap(cap: Int): Map<String, List<String>> {
+        val map = HashMap<String, List<String>>(cap)
+        repeat(readInt()) {
+            val key = readStr()
+            val n = readInt()
+            val list = ArrayList<String>(n)
+            repeat(n) { list.add(readStr()) }
+            map[key] = list
+        }
+        return map
+    }
+
+    private fun java.io.DataOutputStream.writeStrListMap(map: Map<String, List<String>>) {
+        writeInt(map.size)
+        map.forEach { (key, list) ->
+            writeStr(key)
+            writeInt(list.size)
+            list.forEach { writeStr(it) }
+        }
+    }
+
     private fun java.io.DataOutputStream.writeStr(s: String) {
         val b = s.toByteArray(Charsets.UTF_8)
         writeInt(b.size)
@@ -152,11 +185,11 @@ class AdBlockRepository(
         appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
             .getLong("adblock_updated_at", 0)
 
-    private fun loadIntoEngine(texts: List<String>, ts: Long) {
+    private fun loadIntoEngine(texts: List<String>, ts: Long, extra: String) {
         val data = AdBlockEngine.parse(texts)
         engine.replace(data)
         _status.value = AdBlockStatus(ruleCount = data.ruleCount, updatedAt = ts)
-        writeCache(File(appContext.filesDir, DIR), "files:$ts", data)
+        writeCache(File(appContext.filesDir, DIR), "files:$ts:${extra.hashCode().toString(16)}", data)
     }
 
     /** 在线更新规则（手动触发） */
@@ -174,7 +207,8 @@ class AdBlockRepository(
                 val now = System.currentTimeMillis()
                 appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
                     .edit().putLong("adblock_updated_at", now).commit()
-                loadIntoEngine(texts, now)
+                val extra = extraRules()
+                loadIntoEngine(texts + extra, now, extra)
                 _status.value = _status.value.copy(updating = false)
             } catch (e: Exception) {
                 _status.value = _status.value.copy(updating = false, lastError = e.message)

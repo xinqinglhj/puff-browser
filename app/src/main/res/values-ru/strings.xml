@@ -189,6 +189,12 @@
     <string name="adblock_allowlist_empty">Пусто (действует на всех сайтах)</string>
     <string name="adblock_allowlist_count">Сайтов без блокировки: %1$d</string>
     <string name="adblock_allowlist_hint">Белый список пуст; блокировка действует на всех сайтах.\nВ меню браузера её можно отключить для текущего сайта.</string>
+    <string name="adblock_custom">Скрытые элементы</string>
+    <string name="adblock_custom_empty">Нет (добавьте через меню страницы)</string>
+    <string name="adblock_custom_count">%1$d шт.</string>
+    <string name="adblock_custom_hint">В меню страницы выберите «Скрыть рекламный элемент» и нажмите на рекламу, чтобы скрыть её навсегда.</string>
+    <string name="ad_picker_tip">Нажмите на элемент, чтобы скрыть</string>
+    <string name="ad_hide_done">Элемент скрыт</string>
 
     <!-- Настройки: прокси -->
     <string name="proxy_current_mode">Текущий режим</string>
@@ -262,6 +268,7 @@
     <string name="tabs_close_all_confirm">Закрыть все вкладки? Прогресс на открытых страницах будет потерян.</string>
     <string name="menu_stop">Остановить загрузку</string>
     <string name="menu_find">Найти на странице</string>
+    <string name="menu_hide_element">Скрыть рекламный элемент</string>
     <string name="find_hint">Найти текст</string>
     <string name="find_prev">Назад</string>
     <string name="find_next">Далее</string>

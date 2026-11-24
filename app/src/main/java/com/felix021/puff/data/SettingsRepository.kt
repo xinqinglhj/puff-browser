@@ -41,6 +41,8 @@ data class BrowserSettings(
     val adBlockEnabled: Boolean = true,
     /** 广告拦截站点白名单（host，在这些站点完全不拦截） */
     val adBlockAllowlist: Set<String> = emptySet(),
+    /** 用户手动屏蔽的元素：host -> CSS 选择器 */
+    val adBlockCustom: Map<String, List<String>> = emptyMap(),
     /** 允许 HTTPS 页面加载 HTTP 子资源（默认关；个别老站点需要时再开） */
     val allowMixedContent: Boolean = false,
     /** 允许第三方 Cookie（默认开，兼容登录态；关心隐私可关） */
@@ -103,6 +105,7 @@ class SettingsRepository(context: Context) {
         adBlockEnabled = prefs.getBoolean(KEY_ADBLOCK, true),
         adBlockAllowlist = prefs.getString(KEY_ADBLOCK_ALLOW, "")!!.split(',')
             .filter { it.isNotBlank() }.toSet(),
+        adBlockCustom = readAdBlockCustom(),
         allowMixedContent = prefs.getBoolean(KEY_MIXED_CONTENT, false),
         allowThirdPartyCookies = prefs.getBoolean(KEY_THIRD_PARTY_COOKIE, true),
         httpsOnly = prefs.getBoolean(KEY_HTTPS_ONLY, false),
@@ -119,6 +122,20 @@ class SettingsRepository(context: Context) {
         if (s.uaPresetId != UaPresets.CUSTOM || s.customUserAgent.isBlank()) return s
         val legacy = UaPreset("cus_legacy", appContext.getString(R.string.ua_custom_name), s.customUserAgent)
         return s.copy(customUas = s.customUas + legacy, uaPresetId = legacy.id)
+    }
+
+    private fun readAdBlockCustom(): Map<String, List<String>> {
+        val json = prefs.getString(KEY_ADBLOCK_CUSTOM, "") ?: ""
+        if (json.isBlank()) return emptyMap()
+        return runCatching {
+            val o = JSONObject(json)
+            val out = LinkedHashMap<String, List<String>>()
+            for (host in o.keys()) {
+                val arr = o.optJSONArray(host) ?: continue
+                out[host] = (0 until arr.length()).map { arr.getString(it) }
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     private fun readCustomUas(): List<UaPreset> {
@@ -156,6 +173,9 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_LAND_BOTTOM, s.landscapeBottomSafeArea)
             .putBoolean(KEY_ADBLOCK, s.adBlockEnabled)
             .putString(KEY_ADBLOCK_ALLOW, s.adBlockAllowlist.sorted().joinToString(","))
+            .putString(KEY_ADBLOCK_CUSTOM, JSONObject().also { o ->
+                s.adBlockCustom.forEach { (host, sels) -> o.put(host, JSONArray(sels)) }
+            }.toString())
             .putBoolean(KEY_MIXED_CONTENT, s.allowMixedContent)
             .putBoolean(KEY_THIRD_PARTY_COOKIE, s.allowThirdPartyCookies)
             .putBoolean(KEY_HTTPS_ONLY, s.httpsOnly)
@@ -202,6 +222,7 @@ class SettingsRepository(context: Context) {
         const val KEY_LAND_BOTTOM = "landscape_bottom_safe"
         const val KEY_ADBLOCK = "adblock_enabled"
         const val KEY_ADBLOCK_ALLOW = "adblock_allowlist"
+        const val KEY_ADBLOCK_CUSTOM = "adblock_custom"
         const val KEY_MIXED_CONTENT = "allow_mixed_content"
         const val KEY_THIRD_PARTY_COOKIE = "allow_third_party_cookies"
         const val KEY_HTTPS_ONLY = "https_only"
