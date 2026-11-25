@@ -65,6 +65,11 @@ class BrowserWebViewClient(
             tm.refreshCurrentHost(tabId, request.url.toString())
             return null
         }
+        // 独立播放器：页内播放按钮点击后，这里抓随后的媒体请求（只取地址，不中断加载）
+        val reqUrl = request.url.toString()
+        if (com.felix021.puff.util.MediaUtils.isMediaUrl(reqUrl)) {
+            tm.onMediaRequest(tabId, reqUrl)
+        }
         if (!s.adBlockEnabled) return null
         // 按请求所属标签取主文档 host：后台标签的子资源不能用前台 host 的白名单判断
         val pageHost = tm.pageHostOf(tabId)
@@ -86,6 +91,7 @@ class BrowserWebViewClient(
         // 捕获 hook 尽早注入，不依赖 onPageFinished（幂等）
         tm.injectCaptureHook(view)
         view.evaluateJavascript(JsScripts.downloadIntercept(nonce), null)
+        view.evaluateJavascript(JsScripts.videoIntent(nonce), null)
         tm.refreshNav()
         tm.persist()
     }
@@ -111,6 +117,7 @@ class BrowserWebViewClient(
         // 每次导航必然回调：在此兜底注入捕获 hook（幂等，SPA 场景也覆盖）
         tm.injectCaptureHook(view)
         view.evaluateJavascript(JsScripts.downloadIntercept(tm.nonceFor(tabId)), null)
+        view.evaluateJavascript(JsScripts.videoIntent(tm.nonceFor(tabId)), null)
         tm.recordHistory(tabId, url)
         tm.updateState(tabId) { if (it.url != url) it.copy(url = url) else it }
         tm.refreshCurrentHost(tabId, url)

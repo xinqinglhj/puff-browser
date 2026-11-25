@@ -56,6 +56,7 @@ internal val SETTINGS_ENTRIES: List<SearchEntry> = listOf(
     SearchEntry("s.search_engine", R.string.settings_search_engine, "选择默认搜索引擎", listOf("搜索", "search", "默认引擎", "百度", "google", "bing", "duckduckgo", "搜索引擎切换"), null),
     SearchEntry("s.language", R.string.settings_language, "界面显示语言，跟随系统或手动指定", listOf("语言", "language", "多国语言", "i18n", "english", "中文", "法语", "日语", "翻译", "外语"), null),
     SearchEntry("s.save_passwords", R.string.settings_save_passwords, "登录时询问是否保存账号密码", listOf("密码", "password", "保存密码", "自动填充", "credential", "login", "账号"), null),
+    SearchEntry("s.standalone_player", R.string.settings_standalone_player, "点击网页播放按钮或剧集时用内置播放器打开", listOf("播放器", "player", "视频", "video", "剧集", "episode", "独立播放", "standalone", "下载", "download"), null),
     // 一级页 · 显示
     SearchEntry("s.theme", R.string.settings_theme, "亮色 / 暗色 / 跟随系统", listOf("主题", "theme", "暗色", "深色", "夜间", "dark", "light", "night", "亮色", "黑色模式"), null),
     SearchEntry("s.zoom", R.string.settings_zoom, "整体缩放网页内容（含布局与图片）", listOf("缩放", "zoom", "放大", "字号", "字体大小", "scale", "看得清", "字太小"), null),

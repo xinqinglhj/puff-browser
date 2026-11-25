@@ -58,4 +58,21 @@ class NativeBridge(
         if (!trusted(nonce)) return
         tabManager.pickAdElement(tabId, selector)
     }
+
+    /** 独立播放器开关（每次点击实时读取，切换设置后无需重载页面） */
+    @JavascriptInterface
+    fun standalonePlayerEnabled(nonce: String): Boolean {
+        if (!trusted(nonce)) return false
+        if (tabManager.currentId.value != tabId) return false
+        return tabManager.container.settings.current.standalonePlayer
+    }
+
+    /** 播放/剧集点击意图：href 为空表示页内播放按钮，原生等媒体请求 */
+    @JavascriptInterface
+    fun videoIntent(nonce: String, href: String, label: String, episodesJson: String) {
+        if (!trusted(nonce)) return
+        val target = href.take(4096)
+        if (target.isNotEmpty() && !target.startsWith("http://") && !target.startsWith("https://")) return
+        tabManager.postVideoIntent(tabId, target, label.take(60), episodesJson.take(100_000))
+    }
 }

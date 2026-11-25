@@ -99,6 +99,156 @@ object JsScripts {
     }
 
     /**
+     * 独立播放器意图识别：点击播放/剧集时把目标交给原生（开关在原生侧二次校验，可实时切换）。
+     * - 文本/类名启发式覆盖「播放、观看、第N集、全集、正片、EP12」等常见形态；
+     * - 页面里已有 http(s) 视频源（video/source）直接给媒体地址；
+     * - 剧集列表随意图一起上报，供播放器切换集数；
+     * - 无 href 的页内播放按钮不拦截，页面自行加载，原生嗅探媒体请求。
+     */
+    fun videoIntent(nonce: String): String {
+        val n = JSONObject.quote(nonce)
+        return """
+        (function () {
+          // 幂等标记由 install() 设；外层不能再先设，否则主文档的 install 直接被跳过
+          var NONCE = $n;
+          var RE = /播放|观看|在線看|在线看|立即看|第\s*[0-9一二三四五六七八九十百千零两]+\s*[集话話期季篇]|全\s*[集部]|正片|预告|預告|HD|高清|EP?\s*[0-9]+|更新至/i;
+          var CLS = /(^|[\s_-])(play|player|video|episode|bofang|juji)([\s_-]|$)/i;
+          var EP = /(^|[\s_-])ep\s*-?\d/i;
+          function textOf(el) {
+            try {
+              var t = el.innerText || el.textContent || '';
+              return t.replace(/\s+/g, ' ').trim().slice(0, 40);
+            } catch (e) { return ''; }
+          }
+          function looksPlay(el, text) {
+            if (RE.test(text)) return true;
+            var n = el, i = 0;
+            while (n && n.nodeType === 1 && i < 6) {
+              var c = (typeof n.className === 'string' ? n.className : '') + ' ' + (n.id || '');
+              if (c && (CLS.test(c) || EP.test(c))) return true;
+              n = n.parentElement; i++;
+            }
+            return false;
+          }
+          function mediaInPage(doc) {
+            try {
+              var list = doc.querySelectorAll('video');
+              for (var i = 0; i < list.length; i++) {
+                var v = list[i];
+                var s = v.currentSrc || v.src || '';
+                if (!/^https?:/i.test(s)) {
+                  var so = v.querySelector('source[src]');
+                  s = so ? so.src : '';
+                }
+                if (/^https?:/i.test(s)) return s;
+              }
+            } catch (e) {}
+            return '';
+          }
+          function episodes(doc, skip) {
+            var out = [], seen = {};
+            try {
+              var list = doc.querySelectorAll('a[href]');
+              for (var i = 0; i < list.length && out.length < 300; i++) {
+                var a = list[i];
+                var t = textOf(a);
+                if (!t || t.length > 40) continue;
+                if (!RE.test(t)) continue;
+                var h = a.href || '';
+                if (!/^https?:/i.test(h)) continue;
+                if (seen[h]) continue;
+                seen[h] = 1;
+                out.push({ l: t, u: h });
+              }
+            } catch (e) {}
+            // 只有一个「剧集」且就是被点的播放链接：不是真正的剧集列表，别在播放器里显示单集
+            if (skip && out.length === 1 && out[0].u === skip) out = [];
+            return out;
+          }
+          function send(doc, href, label, skip) {
+            try {
+              var w = doc.defaultView;
+              var nonce = (w && w.__nvVideoHook) ? w.__nvVideoHook.n : NONCE;
+              PuffBridge.videoIntent(nonce, href, label, JSON.stringify(episodes(doc, skip)));
+            } catch (e) {}
+          }
+          function install(doc) {
+            var w = doc.defaultView;
+            if (!w) return;
+            // 同一窗口可能被多次注入（onPageStarted / onPageFinished / 重定向）：
+            // 监听器只挂一次，nonce 用可变持有者，后续注入就地刷新，避免旧 nonce 失效
+            if (w.__nvVideoHook) { w.__nvVideoHook.n = NONCE; return; }
+            var ctx = { n: NONCE };
+            w.__nvVideoHook = ctx;
+            doc.addEventListener('click', function (e) {
+              try {
+                var enabled = false;
+                try { enabled = PuffBridge && PuffBridge.standalonePlayerEnabled(ctx.n) === true; } catch (err) {}
+                if (!enabled) return;
+                var t = e.target;
+                if (!t || t.nodeType !== 1) return;
+                var a = t.closest ? t.closest('a[href]') : null;
+                var inVideo = t.tagName === 'VIDEO' || (t.closest && t.closest('video'));
+                var label = textOf(a || t);
+                if (!inVideo && !looksPlay(a || t, label)) return;
+                var media = mediaInPage(doc);
+                if (media) {
+                  if (a) { e.preventDefault(); e.stopPropagation(); }
+                  send(doc, media, label, a ? a.href : '');
+                  return;
+                }
+                var href = a ? (a.getAttribute('href') || '') : '';
+                if (a && /^https?:/i.test(a.href || '') && href.indexOf('#') !== 0 && href.indexOf('javascript:') !== 0) {
+                  e.preventDefault(); e.stopPropagation();
+                  send(doc, a.href, label, a.href);
+                  return;
+                }
+                send(doc, '', label, '');
+              } catch (err) {}
+            }, true);
+            // 原生 <video controls> 的点按会被 Chromium 媒体控件吃掉，不产生 click：
+            // 触摸设备上以 touchend 兜底（只处理 video 上的手势，避免误伤普通链接）
+            var enabledNow = function () {
+              try { return PuffBridge && PuffBridge.standalonePlayerEnabled(ctx.n) === true; } catch (err) { return false; }
+            };
+            var isVideo = function (t) {
+              return t && t.nodeType === 1 && (t.tagName === 'VIDEO' || (t.closest && t.closest('video')));
+            };
+            doc.addEventListener('touchstart', function (e) {
+              try {
+                var t = e.touches && e.touches[0];
+                ctx.tap = isVideo(e.target) && t ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+              } catch (err) { ctx.tap = null; }
+            }, true);
+            doc.addEventListener('touchend', function (e) {
+              try {
+                var tap = ctx.tap;
+                ctx.tap = null;
+                if (!tap || Date.now() - tap.at > 800 || !enabledNow()) return;
+                var t = e.changedTouches && e.changedTouches[0];
+                // 滑动/长按不算点击，避免滚动后误弹播放器
+                if (t && Math.abs(t.clientX - tap.x) + Math.abs(t.clientY - tap.y) > 12) return;
+                var media = mediaInPage(doc);
+                send(doc, media || '', textOf(e.target), '');
+              } catch (err) {}
+            }, true);
+          }
+          function hookFrames(doc) {
+            try {
+              var list = doc.querySelectorAll('iframe');
+              for (var i = 0; i < list.length; i++) {
+                try { install(list[i].contentDocument); } catch (e) {}
+              }
+            } catch (e) {}
+          }
+          install(document);
+          hookFrames(document);
+          setTimeout(function () { hookFrames(document); }, 1200);
+        })();
+    """.trimIndent()
+    }
+
+    /**
      * 自动填充触发器：只有当用户真实把焦点移到含密码框的表单时才向原生要凭据
      * （isTrusted 过滤脚本伪造的 focus），避免旧版在页面加载后静默把密码写进 DOM。
      */

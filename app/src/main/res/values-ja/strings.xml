@@ -298,4 +298,22 @@
     <string name="zoom_decrease">縮小</string>
     <string name="zoom_increase">拡大</string>
     <string name="easter_egg_unlocked">隠し機能を解除しました</string>
+
+    <!-- 内蔵プレーヤーとダウンロード -->
+    <string name="settings_standalone_player">内蔵プレーヤーで再生</string>
+    <string name="standalone_player_desc">再生ボタンやエピソードをタップすると内蔵プレーヤーで再生します</string>
+    <string name="player_resolving">動画を解析中…</string>
+    <string name="player_not_found">再生できる動画が見つかりません</string>
+    <string name="player_play_failed">再生に失敗しました：この動画を再生できません</string>
+    <string name="player_episodes">エピソード</string>
+    <string name="video_fallback_open">動画が見つからないため元のページを開きました</string>
+    <string name="menu_downloads">ダウンロード</string>
+    <string name="downloads_title">ダウンロード</string>
+    <string name="downloads_empty">ダウンロードはありません</string>
+    <string name="download_status_running">ダウンロード中 %1$d%%</string>
+    <string name="download_status_done">完了</string>
+    <string name="download_status_failed">ダウンロード失敗</string>
+    <string name="download_deleted">削除しました</string>
+    <string name="download_open_failed">このファイルを開けません</string>
+    <string name="download_play_local_failed">再生に失敗しました：ファイルが見つからないか開けません</string>
 </resources>

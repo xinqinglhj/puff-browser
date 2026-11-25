@@ -59,6 +59,8 @@ data class BrowserSettings(
     val proxyJson: String = "",
     /** 彩蛋解锁的隐藏功能（当前含代理出口 SS 类型），持久化 */
     val unlockSs: Boolean = false,
+    /** 独立播放器：点击网页播放/剧集时用内置播放器打开 */
+    val standalonePlayer: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -114,6 +116,7 @@ class SettingsRepository(context: Context) {
         devTools = prefs.getBoolean(KEY_DEVTOOLS, false),
         proxyJson = prefs.getString(KEY_PROXY, "") ?: "",
         unlockSs = prefs.getBoolean(KEY_UNLOCK_SS, false),
+        standalonePlayer = prefs.getBoolean(KEY_STANDALONE_PLAYER, false),
         customUas = readCustomUas(),
     ).let { migrateLegacyCustomUa(it) }
 
@@ -184,6 +187,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_DEVTOOLS, s.devTools)
             .putString(KEY_PROXY, s.proxyJson)
             .putBoolean(KEY_UNLOCK_SS, s.unlockSs)
+            .putBoolean(KEY_STANDALONE_PLAYER, s.standalonePlayer)
             .commit() // commit 而非 apply：StringSet/apply 在部分 ROM 上不落盘，设置丢失
     }
 
@@ -231,5 +235,6 @@ class SettingsRepository(context: Context) {
         const val KEY_DEVTOOLS = "devtools"
         const val KEY_PROXY = "proxy_json"
         const val KEY_UNLOCK_SS = "unlock_ss"
+        const val KEY_STANDALONE_PLAYER = "standalone_player"
     }
 }

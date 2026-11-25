@@ -298,4 +298,22 @@
     <string name="zoom_decrease">Zoom out</string>
     <string name="zoom_increase">Zoom in</string>
     <string name="easter_egg_unlocked">Hidden features unlocked</string>
+
+    <!-- Standalone player & downloads -->
+    <string name="settings_standalone_player">Use built-in player</string>
+    <string name="standalone_player_desc">Play web videos in the built-in player when you tap play or an episode</string>
+    <string name="player_resolving">Finding video…</string>
+    <string name="player_not_found">No playable video found</string>
+    <string name="player_play_failed">Playback failed: cannot play this video</string>
+    <string name="player_episodes">Episodes</string>
+    <string name="video_fallback_open">No video found; opened the page instead</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="download_status_running">Downloading %1$d%%</string>
+    <string name="download_status_done">Completed</string>
+    <string name="download_status_failed">Download failed</string>
+    <string name="download_deleted">Deleted</string>
+    <string name="download_open_failed">Cannot open this file</string>
+    <string name="download_play_local_failed">Playback failed: file missing or inaccessible</string>
 </resources>

@@ -297,4 +297,22 @@
     <string name="zoom_decrease">Reducir</string>
     <string name="zoom_increase">Ampliar</string>
     <string name="easter_egg_unlocked">Funciones ocultas desbloqueadas</string>
+
+    <!-- Reproductor integrado y descargas -->
+    <string name="settings_standalone_player">Reproducir con el reproductor integrado</string>
+    <string name="standalone_player_desc">Los vídeos se abren en el reproductor integrado al tocar reproducir o un episodio</string>
+    <string name="player_resolving">Buscando vídeo…</string>
+    <string name="player_not_found">No se encontró ningún vídeo reproducible</string>
+    <string name="player_play_failed">Error de reproducción: no se puede reproducir este vídeo</string>
+    <string name="player_episodes">Episodios</string>
+    <string name="video_fallback_open">No se encontró el vídeo; se abrió la página original</string>
+    <string name="menu_downloads">Descargas</string>
+    <string name="downloads_title">Descargas</string>
+    <string name="downloads_empty">Aún no hay descargas</string>
+    <string name="download_status_running">Descargando %1$d%%</string>
+    <string name="download_status_done">Completado</string>
+    <string name="download_status_failed">Error de descarga</string>
+    <string name="download_deleted">Eliminado</string>
+    <string name="download_open_failed">No se puede abrir este archivo</string>
+    <string name="download_play_local_failed">Error de reproducción: archivo ausente o inaccesible</string>
 </resources>

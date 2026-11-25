@@ -4,6 +4,7 @@ import android.content.Context
 import com.felix021.puff.browser.AdBlockEngine
 import com.felix021.puff.data.AdBlockRepository
 import com.felix021.puff.data.BookmarkRepository
+import com.felix021.puff.data.DownloadStore
 import com.felix021.puff.data.ProxyRepository
 import com.felix021.puff.data.HistoryRepository
 import com.felix021.puff.data.PasswordStore
@@ -22,6 +23,7 @@ class AppContainer(context: Context) {
     val adBlockEngine = AdBlockEngine()
     val adBlock = AdBlockRepository(appContext, adBlockEngine).also { it.load() }
     val proxy = ProxyRepository()
+    val downloads = DownloadStore(appContext)
 
     init {
         // 代理设置变化即生效（WebView 网络层覆盖，无需重载页面）。

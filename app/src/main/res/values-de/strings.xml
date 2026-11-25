@@ -297,4 +297,22 @@
     <string name="zoom_decrease">Verkleinern</string>
     <string name="zoom_increase">Vergrößern</string>
     <string name="easter_egg_unlocked">Versteckte Funktionen freigeschaltet</string>
+
+    <!-- Integrierter Player & Downloads -->
+    <string name="settings_standalone_player">Im integrierten Player abspielen</string>
+    <string name="standalone_player_desc">Videos werden beim Antippen von Wiedergabe oder Episoden im integrierten Player geöffnet</string>
+    <string name="player_resolving">Video wird gesucht…</string>
+    <string name="player_not_found">Kein abspielbares Video gefunden</string>
+    <string name="player_play_failed">Wiedergabe fehlgeschlagen: Video nicht abspielbar</string>
+    <string name="player_episodes">Episoden</string>
+    <string name="video_fallback_open">Kein Video gefunden, Seite wurde geöffnet</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">Noch keine Downloads</string>
+    <string name="download_status_running">Download %1$d%%</string>
+    <string name="download_status_done">Abgeschlossen</string>
+    <string name="download_status_failed">Download fehlgeschlagen</string>
+    <string name="download_deleted">Gelöscht</string>
+    <string name="download_open_failed">Datei kann nicht geöffnet werden</string>
+    <string name="download_play_local_failed">Wiedergabe fehlgeschlagen: Datei fehlt oder nicht zugänglich</string>
 </resources>

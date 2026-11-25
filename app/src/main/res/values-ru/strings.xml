@@ -298,4 +298,22 @@
     <string name="zoom_decrease">Уменьшить</string>
     <string name="zoom_increase">Увеличить</string>
     <string name="easter_egg_unlocked">Скрытые функции разблокированы</string>
+
+    <!-- Встроенный плеер и загрузки -->
+    <string name="settings_standalone_player">Открывать во встроенном плеере</string>
+    <string name="standalone_player_desc">Видео с кнопки воспроизведения или эпизода открывается во встроенном плеере</string>
+    <string name="player_resolving">Поиск видео…</string>
+    <string name="player_not_found">Воспроизводимое видео не найдено</string>
+    <string name="player_play_failed">Ошибка воспроизведения: видео не воспроизводится</string>
+    <string name="player_episodes">Эпизоды</string>
+    <string name="video_fallback_open">Видео не найдено, открыта исходная страница</string>
+    <string name="menu_downloads">Загрузки</string>
+    <string name="downloads_title">Загрузки</string>
+    <string name="downloads_empty">Загрузок пока нет</string>
+    <string name="download_status_running">Загрузка %1$d%%</string>
+    <string name="download_status_done">Готово</string>
+    <string name="download_status_failed">Ошибка загрузки</string>
+    <string name="download_deleted">Удалено</string>
+    <string name="download_open_failed">Не удалось открыть файл</string>
+    <string name="download_play_local_failed">Ошибка воспроизведения: файл недоступен</string>
 </resources>

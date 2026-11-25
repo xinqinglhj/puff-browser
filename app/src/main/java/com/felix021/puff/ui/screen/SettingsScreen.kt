@@ -179,6 +179,13 @@ fun SettingsScreen(controller: BrowserController) {
                 checked = settings.savePasswords,
                 onChange = { enabled -> update { it.copy(savePasswords = enabled) } },
             )
+            SwitchItem(
+                title = stringResource(R.string.settings_standalone_player),
+                entryId = "s.standalone_player",
+                subtitle = stringResource(R.string.standalone_player_desc),
+                checked = settings.standalonePlayer,
+                onChange = { enabled -> update { it.copy(standalonePlayer = enabled) } },
+            )
 
             SectionHeader(stringResource(R.string.section_display))
             SettingItem(

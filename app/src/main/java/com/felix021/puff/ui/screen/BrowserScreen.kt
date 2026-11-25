@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
@@ -808,6 +809,14 @@ private fun BrowserMenuContent(
             onClick = {
                 onDismiss()
                 controller.screen.value = Screen.Passwords
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.menu_downloads)) },
+            leadingIcon = { Icon(Icons.Filled.Download, null) },
+            onClick = {
+                onDismiss()
+                controller.screen.value = Screen.Downloads
             },
         )
         DropdownMenuItem(

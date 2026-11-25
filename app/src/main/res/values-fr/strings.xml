@@ -297,4 +297,22 @@
     <string name="zoom_decrease">Réduire</string>
     <string name="zoom_increase">Agrandir</string>
     <string name="easter_egg_unlocked">Fonctions cachées débloquées</string>
+
+    <!-- Lecteur intégré et téléchargements -->
+    <string name="settings_standalone_player">Lire avec le lecteur intégré</string>
+    <string name="standalone_player_desc">Les vidéos s\'ouvrent dans le lecteur intégré quand vous touchez lecture ou un épisode</string>
+    <string name="player_resolving">Recherche de la vidéo…</string>
+    <string name="player_not_found">Aucune vidéo lisible trouvée</string>
+    <string name="player_play_failed">Lecture impossible : cette vidéo ne peut pas être lue</string>
+    <string name="player_episodes">Épisodes</string>
+    <string name="video_fallback_open">Vidéo introuvable, page ouverte à la place</string>
+    <string name="menu_downloads">Téléchargements</string>
+    <string name="downloads_title">Téléchargements</string>
+    <string name="downloads_empty">Aucun téléchargement</string>
+    <string name="download_status_running">Téléchargement %1$d%%</string>
+    <string name="download_status_done">Terminé</string>
+    <string name="download_status_failed">Échec du téléchargement</string>
+    <string name="download_deleted">Supprimé</string>
+    <string name="download_open_failed">Impossible d\'ouvrir ce fichier</string>
+    <string name="download_play_local_failed">Lecture impossible : fichier absent ou inaccessible</string>
 </resources>

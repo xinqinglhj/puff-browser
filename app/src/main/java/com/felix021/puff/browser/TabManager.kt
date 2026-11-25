@@ -14,8 +14,10 @@ import com.felix021.puff.data.BrowserSettings
 import com.felix021.puff.data.ThemeMode
 import com.felix021.puff.data.resolveUa
 import com.felix021.puff.util.Downloader
+import com.felix021.puff.util.MediaUtils
 import com.felix021.puff.util.UrlUtils
 import java.util.UUID
+import org.json.JSONArray
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +63,24 @@ class TabManager(
 
     /** 历史去重节流：同一标签同 URL 短时间只记一次（onPageFinished 与 doUpdateVisitedHistory 会双回调） */
     private val recentHistory = HashMap<String, Pair<String, Long>>()
+
+    /** 由起始页首次导航进入的标签：WebView 无历史时「后退」回到起始页 */
+    private val homeInHistory = HashMap<String, Boolean>()
+
+    /** target=_blank / window.open 新建的标签 → 来源标签：无历史时「后退」关闭本标签回到来源 */
+    private val popupOpeners = HashMap<String, String>()
+
+    /** 视频意图回调（BrowserController 注入）：mediaUrl 为空表示需要解析剧集页 */
+    var onVideoRequest: ((pageUrl: String, mediaUrl: String?, title: String, episodes: List<Pair<String, String>>) -> Unit)? = null
+
+    private class PendingVideo(
+        val title: String,
+        val episodes: List<Pair<String, String>>,
+        val until: Long,
+    )
+
+    /** 页内播放按钮点了之后等待媒体请求的标签（shouldInterceptRequest 线程读写） */
+    private val pendingVideos = java.util.concurrent.ConcurrentHashMap<String, PendingVideo>()
 
     /** 「仅 HTTPS」升级记录：https 目标 → 原始 http 地址（主文档打不开时回退一次） */
     private val httpsUpgrades = HashMap<String, Pair<String, String>>()
@@ -303,6 +323,9 @@ class TabManager(
         pageHosts.remove(id)
         recentHistory.remove(id)
         httpsUpgrades.remove(id)
+        homeInHistory.remove(id)
+        popupOpeners.remove(id)
+        pendingVideos.remove(id)
         when {
             _tabs.value.isEmpty() -> newTab()
             wasCurrent -> {
@@ -323,6 +346,9 @@ class TabManager(
         pageHosts.clear()
         recentHistory.clear()
         httpsUpgrades.clear()
+        homeInHistory.clear()
+        popupOpeners.clear()
+        pendingVideos.clear()
         resumedWv = null
         _tabs.value = emptyList()
         newTab()
@@ -335,6 +361,9 @@ class TabManager(
         pageHosts.clear()
         recentHistory.clear()
         httpsUpgrades.clear()
+        homeInHistory.clear()
+        popupOpeners.clear()
+        pendingVideos.clear()
         resumedWv = null
     }
 
@@ -452,7 +481,11 @@ class TabManager(
 
     fun refreshNav() {
         val wv = currentWebView
-        nav.value = (wv?.canGoBack() == true) to (wv?.canGoForward() == true)
+        val id = _currentId.value
+        // 起始页不是 WebView 历史项：从起始页搜索后，后退回起始页；弹窗标签无历史时后退关闭本标签
+        val canBack = wv?.canGoBack() == true ||
+            (id != null && (homeInHistory[id] == true || popupOpeners.containsKey(id)))
+        nav.value = canBack to (wv?.canGoForward() == true)
         current?.let { refreshCurrentHost(it.id, it.url) }
     }
 
@@ -492,6 +525,8 @@ class TabManager(
             newTab(url)
             return
         }
+        // 从起始页发起的首次导航：起始页不在 WebView 历史里，记下来让「后退」能回去
+        if (UrlUtils.isHome(urlOf(id))) homeInHistory[id] = true
         val target = upgradeToHttps(id, url)
         updateState(id) { it.copy(url = target, title = "", loading = true, progress = 0, error = null) }
         val wv = webViews[id]
@@ -509,6 +544,7 @@ class TabManager(
 
     private fun showHome() {
         val id = _currentId.value ?: run { newTab(); return }
+        homeInHistory.remove(id)
         val wv = webViews[id]
         wv?.stopLoading()
         wv?.loadUrl("about:blank")
@@ -521,7 +557,16 @@ class TabManager(
         persist()
     }
 
-    fun goBack() { currentWebView?.let { if (it.canGoBack()) it.goBack() } }
+    fun goBack() {
+        val id = _currentId.value ?: return
+        val wv = webViews[id]
+        when {
+            wv?.canGoBack() == true -> wv.goBack()
+            // 弹窗标签没有自己的历史：后退 = 关掉它，回到打开它的那个标签
+            popupOpeners.containsKey(id) -> closeTab(id)
+            homeInHistory[id] == true -> showHome()
+        }
+    }
     fun goForward() { currentWebView?.let { if (it.canGoForward()) it.goForward() } }
     fun reloadCurrent() { currentWebView?.reload() }
 
@@ -559,6 +604,65 @@ class TabManager(
         }
     }
 
+    /**
+     * 播放/剧集点击意图（JS 桥）：直接媒体地址立即回调；剧集页交给上层解析；
+     * 页内播放按钮先挂起，等该标签的下一个媒体请求（[onMediaRequest]）。
+     */
+    fun postVideoIntent(tabId: String, href: String, label: String, episodesJson: String) {
+        handler.post {
+            if (!container.settings.current.standalonePlayer) return@post
+            if (tabId != _currentId.value) return@post
+            val pageUrl = urlOf(tabId) ?: return@post
+            val episodes = parseEpisodes(episodesJson)
+            val title = label.ifBlank { current?.title.orEmpty() }
+            when {
+                href.isEmpty() -> {
+                    pendingVideos[tabId] = PendingVideo(title, episodes, System.currentTimeMillis() + 20_000)
+                }
+                MediaUtils.isMediaUrl(href) -> onVideoRequest?.invoke(pageUrl, href, title, episodes)
+                else -> onVideoRequest?.invoke(href, null, title, episodes)
+            }
+        }
+    }
+
+    /** 媒体请求（WebViewClient 后台线程）：命中待播意图 → 打开独立播放器 */
+    internal fun onMediaRequest(tabId: String, url: String) {
+        if (!container.settings.current.standalonePlayer) return
+        val pending = pendingVideos[tabId] ?: return
+        if (System.currentTimeMillis() > pending.until) {
+            pendingVideos.remove(tabId)
+            return
+        }
+        pendingVideos.remove(tabId)
+        handler.post {
+            if (tabId != _currentId.value) return@post
+            onVideoRequest?.invoke(urlOf(tabId) ?: "", url, pending.title, pending.episodes)
+        }
+    }
+
+    /** 打开独立播放器前暂停页面里的视频，避免和播放器同时出声 */
+    fun pausePageVideos(tabId: String) {
+        webViews[tabId]?.evaluateJavascript(
+            "(function(){try{var vs=document.querySelectorAll('video');" +
+                "for(var i=0;i<vs.length;i++){try{vs[i].pause();}catch(e){}}}catch(e){}})();",
+            null,
+        )
+    }
+
+    private fun parseEpisodes(json: String): List<Pair<String, String>> = runCatching {
+        val arr = JSONArray(json)
+        buildList {
+            for (i in 0 until minOf(arr.length(), 300)) {
+                val o = arr.optJSONObject(i) ?: continue
+                val label = o.optString("l").trim().take(60)
+                val url = o.optString("u").trim()
+                if (label.isEmpty()) continue
+                if (!url.startsWith("http://") && !url.startsWith("https://")) continue
+                add(label to url.take(4096))
+            }
+        }.distinctBy { it.second }
+    }.getOrDefault(emptyList())
+
     /** 用户在登录表单内真实聚焦：回填本机保存的凭据（仅 https 且未关闭「记录密码」） */
     fun requestAutofill(tabId: String) {
         handler.post {
@@ -585,6 +689,7 @@ class TabManager(
         if (s.devTools) injectDevTools(wv, true, desktop)
         injectCaptureHook(wv)
         wv.evaluateJavascript(JsScripts.downloadIntercept(nonceFor(tabId)), null)
+        wv.evaluateJavascript(JsScripts.videoIntent(nonceFor(tabId)), null)
         // 自动填充改为手势触发：注入监听器，用户聚焦密码框时才向原生要凭据
         if (s.savePasswords && url.startsWith("https://")) {
             val host = UrlUtils.hostOf(url)
@@ -704,6 +809,12 @@ class TabManager(
             desktopMode = srcTab?.desktopMode ?: container.settings.current.desktopModeDefault,
         )
         val wv = createWebView(state)
+        popupOpeners[state.id] = sourceTabId
+        // 页内「播放」按钮常以 window.open 弹出播放器页：把待嗅探意图转到新标签，
+        // 否则媒体请求发生在 popup 标签上，按来源标签查不到
+        pendingVideos.remove(sourceTabId)?.let { p ->
+            if (System.currentTimeMillis() <= p.until) pendingVideos[state.id] = p
+        }
         _tabs.value = _tabs.value + state
         _currentId.value = state.id
         transport.webView = wv

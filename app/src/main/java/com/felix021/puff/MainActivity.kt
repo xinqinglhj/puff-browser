@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         // 语言切换等配置变化也会重建 Activity（isFinishing=false），旧 WebView 必须释放，
         // 否则持有已销毁 Activity context 泄漏；标签会话由 TabSessionStore 恢复
         if (::controller.isInitialized) {
+            controller.destroyPlayer()
             if (isFinishing && controller.container.settings.current.clearOnExit) {
                 controller.clearBrowsingDataOnExit()
             }

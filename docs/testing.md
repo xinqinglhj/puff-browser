@@ -91,3 +91,21 @@
   用设置→「本站不拦截广告」开关（或 debug 包 `run-as` 改 `adblock_allowlist` 后重启）切换过滤，
   同一页面/滚动位置对比：关闭时顶/底 banner 出现，开启后消失且正文与图片正常。模拟器 TCP 外网可用
   （ICMP 不通不代表断网，可用 `toybox nc <ip> 80` 验证）。
+- **失败与弹窗后退**：起始页搜索进入结果页后，底部后退箭头应为深色可点，点按回到起始页（起始页不是
+  WebView 历史项，由 `TabManager.homeInHistory` 兜底）；`target=_blank` 打开的新标签后退箭头可用，
+  点按后该标签关闭、回到来源标签（`popupOpeners` 兜底）。用 `www/popup-test.html` 的 OPEN-BLANK 验证，
+  看 uiautomator dump 中后退按钮父容器 `enabled="true"` 与标签角标回到 1。
+- **独立播放器**：设置→常规打开「使用独立播放器播放」后，点击网页里的「第N集」/「全集」/「立即播放」
+  （`window.open`）/ 页内播放按钮，应直接弹出内置播放器（标题、剧集 chip、下载键）；只有单个播放链接的
+  页面不应出现"单集 chip"；剧集页需解析时显示「正在解析视频…」，失败回退打开原页面。关闭开关后同一操作
+  恢复普通网页跳转。本地夹具 `www/series.html`（第1集/第2集/全集 + 立即播放）、`www/ep1~3.html`、
+  `www/public.html`（单链接）、`www/hls.html`（m3u8）。注意：原生 `<video controls>` 的播放键
+  真实点按不会产生 click（Chromium 媒体控件吃掉），脚本用 video 上的 `touchend` 兜底（位移 ≤12px）；
+  验证时直接点视频画面，或 `document.querySelector('video').click()`
+- **播放器下载与本地回放**：播放器点下载 → Toast「已开始下载」→ 菜单「下载」可见「下载中 x% / 已完成」；
+  点已完成条目用内置播放器播放（`file://`，MediaController 可拖动）；删除条目后行消失，`adb shell
+  run-as <pkg> ls files/../..`（或 `/sdcard/Android/data/<pkg>/files/Movies/puff/`）里文件同时删除。
+  直链 mp4 走 `HlsDownloader.startDirect`（不依赖系统 DownloadManager），HLS 走 `start`
+- **模拟器媒体解码坑**：本地 mp4 需服务器支持 Range（python `http.server` 不支持，NuPlayer 会报
+  "cannot play this video"；用支持 206 的简易 node 服务器 + `adb reverse`）；本模拟器 DownloadManager
+  对任何 URL 都停 0%，系统下载路径的验证不要依赖它

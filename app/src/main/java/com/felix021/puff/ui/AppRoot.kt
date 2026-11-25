@@ -17,8 +17,10 @@ import com.felix021.puff.data.ThemeMode
 import com.felix021.puff.ui.component.SavePasswordDialog
 import com.felix021.puff.ui.screen.BookmarksScreen
 import com.felix021.puff.ui.screen.BrowserScreen
+import com.felix021.puff.ui.screen.DownloadsScreen
 import com.felix021.puff.ui.screen.HistoryScreen
 import com.felix021.puff.ui.screen.PasswordsScreen
+import com.felix021.puff.ui.screen.PlayerOverlay
 import com.felix021.puff.ui.screen.SettingsScreen
 import com.felix021.puff.ui.screen.TabsScreen
 
@@ -43,6 +45,7 @@ fun AppRoot(controller: BrowserController) {
                 Screen.Bookmarks -> CutoutSafe { BookmarksScreen(controller) }
                 Screen.History -> CutoutSafe { HistoryScreen(controller) }
                 Screen.Passwords -> CutoutSafe { PasswordsScreen(controller) }
+                Screen.Downloads -> CutoutSafe { DownloadsScreen(controller) }
                 Screen.Settings -> CutoutSafe { SettingsScreen(controller) }
             }
             controller.savePrompt.value?.let { prompt ->
@@ -52,6 +55,8 @@ fun AppRoot(controller: BrowserController) {
                     onDismiss = controller::dismissSavePrompt,
                 )
             }
+            // 独立播放器盖在最上层：网页在下面保持可返回
+            controller.player.value?.let { PlayerOverlay(controller) }
         }
     }
 }

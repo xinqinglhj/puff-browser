@@ -93,9 +93,13 @@ object Downloader {
             val request = DownloadManager.Request(Uri.parse(url))
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setTitle(fileName)
-            // 公共下载目录：DownloadProvider 是特权写方，Q+ 也无需存储权限；
-            // 个别 ROM 会拒绝显式路径，回退到系统默认目标
-            if (publicDir) {
+            // Q+ 才支持显式写公共下载目录；API<29 的 DownloadProvider 会以
+            // "Path appears to be invalid" 拒绝显式路径（下载永远 0%），交给系统默认目标
+            if (!publicDir) {
+                request.setDestinationInExternalFilesDir(
+                    context, android.os.Environment.DIRECTORY_DOWNLOADS, fileName,
+                )
+            } else if (Build.VERSION.SDK_INT >= 29) {
                 try {
                     request.setDestinationInExternalPublicDir(
                         android.os.Environment.DIRECTORY_DOWNLOADS, fileName,
@@ -103,10 +107,6 @@ object Downloader {
                 } catch (e: Exception) {
                     android.util.Log.w("PuffDL", "显式下载目录失败，用默认", e)
                 }
-            } else {
-                request.setDestinationInExternalFilesDir(
-                    context, android.os.Environment.DIRECTORY_DOWNLOADS, fileName,
-                )
             }
             userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
             // 带上当前会话 Cookie，覆盖登录态下载场景

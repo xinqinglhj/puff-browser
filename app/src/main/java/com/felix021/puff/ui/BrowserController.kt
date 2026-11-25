@@ -7,11 +7,28 @@ import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import com.felix021.puff.MainActivity
 import com.felix021.puff.PuffApp
+import com.felix021.puff.browser.MediaResolver
 import com.felix021.puff.browser.TabManager
+import com.felix021.puff.data.ThemeMode
+import com.felix021.puff.util.HlsDownloader
+import com.felix021.puff.util.MediaUtils
 import com.felix021.puff.util.UrlUtils
 import com.felix021.puff.R
 
-enum class Screen { Browser, Tabs, Bookmarks, History, Passwords, Settings }
+enum class Screen { Browser, Tabs, Bookmarks, History, Passwords, Downloads, Settings }
+
+/** 独立播放器状态：null 表示播放器未打开 */
+data class PlayerState(
+    val title: String,
+    val mediaUrl: String,
+    val pageUrl: String,
+    val episodes: List<Pair<String, String>>,
+    val currentIndex: Int,
+    val local: Boolean = false,
+    val resolving: Boolean = false,
+    val error: String? = null,
+    val userAgent: String? = null,
+)
 
 /** Activity 级控制器：聚合 TabManager 与页面导航状态 */
 class BrowserController(val activity: MainActivity) {
@@ -105,6 +122,27 @@ class BrowserController(val activity: MainActivity) {
 
     /** 页面边缘平均色（ARGB），供自绘状态条配色；null = 未取到用默认深色 */
     val edgeColor = mutableStateOf<Int?>(null)
+
+    /** 独立播放器（网页视频/本地下载播放共用） */
+    val player = mutableStateOf<PlayerState?>(null)
+    private val resolver = MediaResolver(
+        activity,
+        { container.settings.current },
+        {
+            when (container.settings.current.themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.FOLLOW_SYSTEM ->
+                    (activity.resources.configuration.uiMode and
+                        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
+        },
+    )
+
+    init {
+        tabManager.onVideoRequest = ::handleVideoRequest
+    }
 
     /** 用 PixelCopy 抓窗口在 stripLeftPx 处的竖条平均色（页面左缘） */
     fun refreshEdgeColor(stripLeftPx: Int) {
@@ -251,5 +289,120 @@ class BrowserController(val activity: MainActivity) {
         if (passwords) container.passwords.remove(host)
         if (history) container.history.removeByHost(host)
         Toast.makeText(activity, activity.getString(R.string.cleared_site, host), Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- 独立播放器 ----------
+
+    /** 页面视频意图：有直链立即可播；剧集页在隐藏 WebView 里解析，失败回退打开原页面 */
+    private fun handleVideoRequest(
+        pageUrl: String,
+        mediaUrl: String?,
+        title: String,
+        episodes: List<Pair<String, String>>,
+    ) {
+        tabManager.currentId.value?.let { tabManager.pausePageVideos(it) }
+        if (mediaUrl != null) {
+            openPlayer(mediaUrl, pageUrl, title, episodes)
+            return
+        }
+        resolver.resolve(pageUrl) { found ->
+            if (found != null) {
+                openPlayer(found, pageUrl, title, episodes)
+            } else {
+                Toast.makeText(activity, activity.getString(R.string.video_fallback_open), Toast.LENGTH_SHORT).show()
+                tabManager.loadInCurrent(pageUrl)
+            }
+        }
+    }
+
+    private fun openPlayer(
+        mediaUrl: String,
+        pageUrl: String,
+        title: String,
+        episodes: List<Pair<String, String>>,
+    ) {
+        val index = episodes.indexOfFirst { it.second == pageUrl }
+            .takeIf { it >= 0 }
+            ?: episodes.indexOfFirst { it.first == title }
+        player.value = PlayerState(
+            title = title.ifBlank {
+                UrlUtils.hostOf(pageUrl).ifEmpty { activity.getString(R.string.downloads_title) }
+            },
+            mediaUrl = mediaUrl,
+            pageUrl = pageUrl,
+            episodes = episodes,
+            currentIndex = index,
+            userAgent = tabManager.currentWebView?.settings?.userAgentString,
+        )
+    }
+
+    /** 播放器内切换剧集：解析该集页面后换片 */
+    fun selectPlayerEpisode(index: Int) {
+        val cur = player.value ?: return
+        val ep = cur.episodes.getOrNull(index) ?: return
+        if (index == cur.currentIndex && ep.second == cur.pageUrl) return
+        if (ep.second == cur.pageUrl) {
+            player.value = cur.copy(currentIndex = index, title = ep.first, error = null)
+            return
+        }
+        player.value = cur.copy(resolving = true, error = null)
+        resolver.resolve(ep.second) { found ->
+            val now = player.value ?: return@resolve
+            if (found != null) {
+                player.value = now.copy(
+                    mediaUrl = found,
+                    pageUrl = ep.second,
+                    title = ep.first,
+                    currentIndex = index,
+                    resolving = false,
+                    error = null,
+                )
+            } else {
+                Toast.makeText(activity, activity.getString(R.string.player_not_found), Toast.LENGTH_SHORT).show()
+                player.value = now.copy(resolving = false)
+            }
+        }
+    }
+
+    fun downloadPlayerVideo() {
+        val p = player.value ?: return
+        if (p.local) return
+        if (container.proxy.blocksSystemDownload) {
+            Toast.makeText(activity, activity.getString(R.string.download_proxy_warning), Toast.LENGTH_LONG).show()
+        }
+        if (MediaUtils.isHls(p.mediaUrl)) {
+            HlsDownloader.start(activity, p.mediaUrl, p.title, p.pageUrl, p.userAgent, container.downloads)
+        } else {
+            HlsDownloader.startDirect(activity, p.mediaUrl, p.title, p.pageUrl, p.userAgent, container.downloads)
+        }
+        Toast.makeText(activity, activity.getString(R.string.download_started), Toast.LENGTH_SHORT).show()
+    }
+
+    /** 下载列表点击：本地文件/系统下载 Uri 都用独立播放器播放 */
+    fun playDownloaded(uri: android.net.Uri, title: String) {
+        player.value = PlayerState(
+            title = title.ifBlank { uri.lastPathSegment ?: "" },
+            mediaUrl = uri.toString(),
+            pageUrl = "",
+            episodes = emptyList(),
+            currentIndex = -1,
+            local = true,
+        )
+    }
+
+    fun reportPlayerError() {
+        val p = player.value ?: return
+        player.value = p.copy(error = activity.getString(R.string.player_play_failed))
+    }
+
+    fun closePlayer() {
+        player.value = null
+        resolver.cancel()
+    }
+
+    fun destroyPlayer() {
+        player.value = null
+        resolver.cancel()
+        tabManager.onVideoRequest = null
     }
 }
