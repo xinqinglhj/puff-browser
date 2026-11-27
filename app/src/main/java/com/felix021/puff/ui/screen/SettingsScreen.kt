@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
@@ -83,6 +84,7 @@ internal enum class SubPage(@androidx.annotation.StringRes val titleRes: Int) {
     Proxy(R.string.entry_proxy),
     Developer(R.string.entry_developer),
     Privacy(R.string.entry_privacy),
+    Logs(R.string.entry_logs),
     About(R.string.entry_about),
 }
 
@@ -104,6 +106,7 @@ fun SettingsScreen(controller: BrowserController) {
                 SubPage.Proxy -> ProxySettingsPage(controller) { sub = null }
                 SubPage.Developer -> DeveloperSettingsPage(controller) { sub = null }
                 SubPage.Privacy -> PrivacySettingsPage(controller) { sub = null }
+                SubPage.Logs -> LogsSettingsPage(controller) { sub = null }
                 SubPage.About -> AboutSettingsPage(controller) { sub = null }
             }
         }
@@ -318,6 +321,11 @@ fun SettingsScreen(controller: BrowserController) {
                 entryId = "s.privacy",
                 value = stringResource(R.string.privacy_summary),
             ) { sub = SubPage.Privacy }
+            SettingItem(
+                title = stringResource(R.string.entry_logs),
+                entryId = "s.logs",
+                value = pluralStringResource(R.plurals.logs_days, settings.logRetentionDays, settings.logRetentionDays),
+            ) { sub = SubPage.Logs }
             SettingItem(
                 title = stringResource(R.string.entry_about),
                 value = aboutVersion(context),

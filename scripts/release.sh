@@ -14,8 +14,8 @@ cd "$(dirname "$0")/.."
 # 1) 版本号：versionCode = major*10000+minor*100+patch
 MAJOR=${V%%.*}; REST=${V#*.}; MINOR=${REST%%.*}; PATCH=${REST#*.}
 CODE=$((MAJOR*10000 + MINOR*100 + PATCH))
-sed -i "s/versionCode = [0-9]*/versionCode = $CODE/; s/versionName = \"[^\"]*\"/versionName = \"$V\"/" app/build.gradle.kts
-grep -n "version" app/build.gradle.kts | head -2
+sed -i "s/val baseVersionCode = [0-9]*/val baseVersionCode = $CODE/; s/val baseVersionName = \"[^\"]*\"/val baseVersionName = \"$V\"/" app/build.gradle.kts
+grep -n "baseVersion" app/build.gradle.kts | head -2
 
 # 2) 构建 + 强校验（铁律：clean + no-daemon）
 ./gradlew clean assembleRelease --no-daemon

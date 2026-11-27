@@ -255,6 +255,23 @@
     <!-- About -->
     <string name="entry_about">О проекте</string>
     <string name="about_version">Версия %1$s</string>
+    <string name="about_build_time">Время сборки %1$s</string>
+    <string name="about_usage_title">Как пользоваться</string>
+    <string name="about_usage_body">1. Введите адрес или ключевые слова в адресной строке и нажмите Enter;\n2. Нижняя панель: назад/вперёд, вкладки, закладки, история, загрузки и настройки;\n3. Видео в сети: включите «Встроенный плеер» в настройках и нажмите кнопку воспроизведения или серию — видео откроется во встроенном плеере, где можно переключать серии и скачивать;\n4. Блокировка рекламы, прокси, UA и масштаб настраиваются в настройках;\n5. При проблемах откройте Настройки → Журнал, чтобы посмотреть записи и скопировать их для отчёта.</string>
+    <string name="entry_logs">Журнал</string>
+    <string name="logs_retention">Хранение журнала</string>
+    <string name="logs_retention_desc">Старые журналы удаляются при каждом запуске</string>
+    <plurals name="logs_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+    <string name="logs_clear">Очистить журнал</string>
+    <string name="logs_cleared">Журнал очищен</string>
+    <string name="logs_empty">Журнал пуст</string>
+    <string name="logs_copy">Копировать</string>
+    <string name="logs_copied">Журнал скопирован</string>
     <string name="about_github">Репозиторий GitHub</string>
     <string name="about_privacy_title">Конфиденциальность</string>
     <string name="about_privacy_body">Все данные хранятся только на этом устройстве: настройки, закладки и история — локально, сохранённые пароли зашифрованы через Android Keystore. Без аккаунтов, без аналитики, без отправки данных. Сеть используется только для: просмотра страниц, онлайн-обновления правил блокировки рекламы (EasyList) и загрузки списков правил прокси, которые вы настраиваете.</string>
@@ -305,6 +322,9 @@
     <string name="player_resolving">Поиск видео…</string>
     <string name="player_not_found">Воспроизводимое видео не найдено</string>
     <string name="player_play_failed">Ошибка воспроизведения: видео не воспроизводится</string>
+    <string name="player_retry">Повторить</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_pause">Пауза</string>
     <string name="player_episodes">Эпизоды</string>
     <string name="video_fallback_open">Видео не найдено, открыта исходная страница</string>
     <string name="menu_downloads">Загрузки</string>

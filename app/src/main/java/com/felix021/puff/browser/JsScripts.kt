@@ -111,7 +111,9 @@ object JsScripts {
         (function () {
           // 幂等标记由 install() 设；外层不能再先设，否则主文档的 install 直接被跳过
           var NONCE = $n;
-          var RE = /播放|观看|在線看|在线看|立即看|第\s*[0-9一二三四五六七八九十百千零两]+\s*[集话話期季篇]|全\s*[集部]|正片|预告|預告|HD|高清|EP?\s*[0-9]+|更新至/i;
+          // LOOK 用于「这是不是播放/剧集类可点元素」；EPRE 只用于收集剧集列表，收紧到编号形态
+          var LOOK = /播放|观看|在線看|在线看|立即看|第\s*[0-9一二三四五六七八九十百千零两]+\s*[集话話期季篇]|全\s*[集部]|正片|预告|預告|HD|高清|EP?\s*[0-9]+|更新至/i;
+          var EPRE = /第\s*([0-9]+|[一二三四五六七八九十百千零两]+)\s*[集话話期季篇回]|^\s*EP?\s*[._-]?\s*([0-9]{1,4})\s*$|^\s*([0-9]{1,4})\s*$/i;
           var CLS = /(^|[\s_-])(play|player|video|episode|bofang|juji)([\s_-]|$)/i;
           var EP = /(^|[\s_-])ep\s*-?\d/i;
           function textOf(el) {
@@ -121,7 +123,7 @@ object JsScripts {
             } catch (e) { return ''; }
           }
           function looksPlay(el, text) {
-            if (RE.test(text)) return true;
+            if (LOOK.test(text)) return true;
             var n = el, i = 0;
             while (n && n.nodeType === 1 && i < 6) {
               var c = (typeof n.className === 'string' ? n.className : '') + ' ' + (n.id || '');
@@ -129,6 +131,31 @@ object JsScripts {
               n = n.parentElement; i++;
             }
             return false;
+          }
+          function cn2num(s) {
+            if (/^[0-9]+$/.test(s)) return parseInt(s, 10);
+            var map = {零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+            var unit = {十:10,百:100,千:1000};
+            var total = 0, cur = 0;
+            for (var i = 0; i < s.length; i++) {
+              var c = s.charAt(i);
+              if (map[c] !== undefined) cur = map[c];
+              else if (unit[c]) {
+                if (cur === 0) cur = 1;
+                total += cur * unit[c];
+                cur = 0;
+              } else return 0;
+            }
+            return total + cur;
+          }
+          function epNum(t) {
+            if (!t) return 0;
+            var m = t.match(EPRE);
+            if (!m) return 0;
+            var raw = m[1] || m[2] || m[3];
+            if (!raw) return 0;
+            var n = cn2num(raw);
+            return n > 0 && n < 10000 ? n : 0;
           }
           function mediaInPage(doc) {
             try {
@@ -145,25 +172,56 @@ object JsScripts {
             } catch (e) {}
             return '';
           }
+          // 剧集列表：只认编号文本；优先「与当前页同一条线路」的链接（路径前缀 + 纯尾号），
+          // 去重按集数、按集数升序。避免把推荐位/其它剧/第N页当成剧集，顺序也不再乱。
           function episodes(doc, skip) {
-            var out = [], seen = {};
             try {
+              var loc = doc.location || window.location;
+              var here = (loc && loc.href) || '';
+              var herePath = (loc && loc.pathname) || '/';
+              // /mhyskan/211807-4-1/ -> /mhyskan/211807-4-
+              var fam = herePath.replace(/(\d+)(?:\.\w+)?\/?$/, '');
+              var dir = herePath.replace(/[^\/]*$/, '');
+              var rest = herePath.slice(dir.length);
+              var fm = rest.match(/^(\D*?)(\d+)/);
+              var stem = fm ? dir + fm[1] + fm[2] : dir;
               var list = doc.querySelectorAll('a[href]');
-              for (var i = 0; i < list.length && out.length < 300; i++) {
+              var byNum = {}, out = [], loose = [];
+              for (var i = 0; i < list.length && i < 4000; i++) {
                 var a = list[i];
                 var t = textOf(a);
-                if (!t || t.length > 40) continue;
-                if (!RE.test(t)) continue;
+                var num = epNum(t);
+                if (!num) continue;
                 var h = a.href || '';
                 if (!/^https?:/i.test(h)) continue;
-                if (seen[h]) continue;
-                seen[h] = 1;
-                out.push({ l: t, u: h });
+                var p;
+                try { p = new URL(h, here).pathname; } catch (e) { continue; }
+                var cand = { l: t.length > 16 ? t.slice(0, 16) : t, u: h, n: num };
+                if (fam.length > 1 && p.indexOf(fam) === 0 &&
+                    /^\d+(?:\.\w+)?\/?$/.test(p.slice(fam.length))) {
+                  if (!byNum[num]) byNum[num] = cand;
+                } else if (stem.length > 2 && p.indexOf(stem) === 0) {
+                  loose.push(cand);
+                }
               }
-            } catch (e) {}
-            // 只有一个「剧集」且就是被点的播放链接：不是真正的剧集列表，别在播放器里显示单集
-            if (skip && out.length === 1 && out[0].u === skip) out = [];
-            return out;
+              for (var k in byNum) {
+                if (Object.prototype.hasOwnProperty.call(byNum, k)) out.push(byNum[k]);
+              }
+              // 连当前页的线路都对不上（详情页/特殊路由）：同剧同目录的编号链接兜底
+              if (out.length < 2) {
+                var seenL = {}, tmp = [];
+                for (var j = 0; j < loose.length; j++) {
+                  var c = loose[j];
+                  if (!seenL[c.n]) { seenL[c.n] = 1; tmp.push(c); }
+                }
+                out = tmp.length >= 2 ? tmp : [];
+              }
+              out.sort(function (x, y) { return x.n - y.n; });
+              // 只有一个「剧集」且就是被点的播放链接：不是真正的剧集列表，别显示单集
+              if (skip && out.length === 1 && out[0].u === skip) out = [];
+              if (out.length > 300) out = out.slice(0, 300);
+              return out;
+            } catch (e) { return []; }
           }
           function send(doc, href, label, skip) {
             try {
@@ -191,16 +249,19 @@ object JsScripts {
                 var inVideo = t.tagName === 'VIDEO' || (t.closest && t.closest('video'));
                 var label = textOf(a || t);
                 if (!inVideo && !looksPlay(a || t, label)) return;
+                var href = a ? (a.getAttribute('href') || '') : '';
+                var realLink = !!(a && /^https?:/i.test(a.href || '') &&
+                  href.indexOf('#') !== 0 && href.indexOf('javascript:') !== 0);
                 var media = mediaInPage(doc);
+                // 点的是剧集/播放链接且不是视频本体：按链接页解析（否则多集页面会用当前集地址）
+                if (!inVideo && realLink) {
+                  e.preventDefault(); e.stopPropagation();
+                  send(doc, a.href, label, a.href);
+                  return;
+                }
                 if (media) {
                   if (a) { e.preventDefault(); e.stopPropagation(); }
                   send(doc, media, label, a ? a.href : '');
-                  return;
-                }
-                var href = a ? (a.getAttribute('href') || '') : '';
-                if (a && /^https?:/i.test(a.href || '') && href.indexOf('#') !== 0 && href.indexOf('javascript:') !== 0) {
-                  e.preventDefault(); e.stopPropagation();
-                  send(doc, a.href, label, a.href);
                   return;
                 }
                 send(doc, '', label, '');

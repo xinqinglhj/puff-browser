@@ -51,11 +51,13 @@ object HlsDownloader {
             createdAt = System.currentTimeMillis(),
         )
         store.upsert(record)
+        AppLog.i("Download", "hls start ${url.take(160)}")
         jobs[id] = scope.launch {
             try {
                 val file = download(context, record, referer, userAgent, store)
                 store.upsert(record.copy(path = file.absolutePath, state = DownloadStore.STATE_DONE))
             } catch (e: Exception) {
+                AppLog.e("Download", "hls failed ${url.take(160)}", e)
                 store.upsert(
                     record.copy(
                         state = DownloadStore.STATE_FAILED,
@@ -94,11 +96,13 @@ object HlsDownloader {
             createdAt = System.currentTimeMillis(),
         )
         store.upsert(record)
+        AppLog.i("Download", "direct start ${url.take(160)}")
         jobs[id] = scope.launch {
             try {
                 val file = downloadDirect(context, record, referer, userAgent, store)
                 store.upsert(record.copy(path = file.absolutePath, state = DownloadStore.STATE_DONE))
             } catch (e: Exception) {
+                AppLog.e("Download", "direct failed ${url.take(160)}", e)
                 store.upsert(
                     record.copy(
                         state = DownloadStore.STATE_FAILED,

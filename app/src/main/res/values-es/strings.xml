@@ -255,6 +255,21 @@
     <!-- About -->
     <string name="entry_about">Acerca de</string>
     <string name="about_version">Versión %1$s</string>
+    <string name="about_build_time">Hora de compilación %1$s</string>
+    <string name="about_usage_title">Cómo usar</string>
+    <string name="about_usage_body">1. Escribe una URL o palabras clave en la barra de direcciones y pulsa Enter;\n2. Barra inferior: atrás/adelante, pestañas, marcadores, historial, descargas y ajustes;\n3. Vídeos web: activa «Usar reproductor integrado» en Ajustes y toca un botón de reproducción o un episodio; se abrirá en el reproductor integrado, donde puedes cambiar de episodio y descargar;\n4. El bloqueo de anuncios, el proxy, el UA y el zoom se configuran en Ajustes;\n5. Si algo falla, abre Ajustes → Registros para ver la actividad y copiarla para enviar comentarios.</string>
+    <string name="entry_logs">Registros</string>
+    <string name="logs_retention">Conservación de registros</string>
+    <string name="logs_retention_desc">Los registros antiguos se eliminan en cada inicio</string>
+    <plurals name="logs_days">
+        <item quantity="one">%1$d día</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <string name="logs_clear">Borrar registros</string>
+    <string name="logs_cleared">Registros borrados</string>
+    <string name="logs_empty">Sin registros</string>
+    <string name="logs_copy">Copiar</string>
+    <string name="logs_copied">Registros copiados</string>
     <string name="about_github">Repositorio de GitHub</string>
     <string name="about_privacy_title">Privacidad</string>
     <string name="about_privacy_body">Todos los datos permanecen en este dispositivo: ajustes, marcadores e historial en local, contraseñas guardadas cifradas con Android Keystore. Sin cuentas, sin analítica, sin envíos. La red se usa solo para: navegar páginas, actualizar en línea las reglas de bloqueo de anuncios (EasyList) y descargar las listas de reglas de proxy que usted configure.</string>
@@ -304,6 +319,9 @@
     <string name="player_resolving">Buscando vídeo…</string>
     <string name="player_not_found">No se encontró ningún vídeo reproducible</string>
     <string name="player_play_failed">Error de reproducción: no se puede reproducir este vídeo</string>
+    <string name="player_retry">Reintentar</string>
+    <string name="player_play">Reproducir</string>
+    <string name="player_pause">Pausar</string>
     <string name="player_episodes">Episodios</string>
     <string name="video_fallback_open">No se encontró el vídeo; se abrió la página original</string>
     <string name="menu_downloads">Descargas</string>

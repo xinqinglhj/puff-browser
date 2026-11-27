@@ -61,6 +61,8 @@ data class BrowserSettings(
     val unlockSs: Boolean = false,
     /** 独立播放器：点击网页播放/剧集时用内置播放器打开 */
     val standalonePlayer: Boolean = false,
+    /** 应用日志保留天数（启动时清理更早的日志） */
+    val logRetentionDays: Int = 3,
 )
 
 class SettingsRepository(context: Context) {
@@ -117,6 +119,7 @@ class SettingsRepository(context: Context) {
         proxyJson = prefs.getString(KEY_PROXY, "") ?: "",
         unlockSs = prefs.getBoolean(KEY_UNLOCK_SS, false),
         standalonePlayer = prefs.getBoolean(KEY_STANDALONE_PLAYER, false),
+        logRetentionDays = prefs.getInt(KEY_LOG_DAYS, 3).coerceIn(1, 90),
         customUas = readCustomUas(),
     ).let { migrateLegacyCustomUa(it) }
 
@@ -188,6 +191,7 @@ class SettingsRepository(context: Context) {
             .putString(KEY_PROXY, s.proxyJson)
             .putBoolean(KEY_UNLOCK_SS, s.unlockSs)
             .putBoolean(KEY_STANDALONE_PLAYER, s.standalonePlayer)
+            .putInt(KEY_LOG_DAYS, s.logRetentionDays)
             .commit() // commit 而非 apply：StringSet/apply 在部分 ROM 上不落盘，设置丢失
     }
 
@@ -236,5 +240,6 @@ class SettingsRepository(context: Context) {
         const val KEY_PROXY = "proxy_json"
         const val KEY_UNLOCK_SS = "unlock_ss"
         const val KEY_STANDALONE_PLAYER = "standalone_player"
+        const val KEY_LOG_DAYS = "log_retention_days"
     }
 }

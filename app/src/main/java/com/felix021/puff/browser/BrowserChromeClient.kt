@@ -18,6 +18,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.felix021.puff.R
+import com.felix021.puff.util.AppLog
 
 class BrowserChromeClient(
     private val tm: TabManager,
@@ -25,7 +26,12 @@ class BrowserChromeClient(
 ) : WebChromeClient() {
 
     override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
-        Log.i("PuffJS", "[${message?.sourceId()}:${message?.lineNumber()}] ${message?.message()}")
+        val text = "[${message?.sourceId()}:${message?.lineNumber()}] ${message?.message()}"
+        when (message?.messageLevel()) {
+            ConsoleMessage.MessageLevel.ERROR -> AppLog.e("JS", text)
+            ConsoleMessage.MessageLevel.WARNING -> AppLog.w("JS", text)
+            else -> Log.i("PuffJS", text)
+        }
         return false
     }
 

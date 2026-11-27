@@ -121,11 +121,24 @@ internal fun AboutSettingsPage(controller: BrowserController, onBack: () -> Unit
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Text(
+                stringResource(R.string.about_build_time, com.felix021.puff.BuildConfig.BUILD_TIME),
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SettingItem(
                 title = stringResource(R.string.about_github),
                 value = "github.com/puff-browser/puff-browser",
                 entryId = "about.github",
             ) { openUrl(context, "https://github.com/puff-browser/puff-browser") }
+
+            SectionHeader(stringResource(R.string.about_usage_title), entryId = "about.usage")
+            Text(
+                stringResource(R.string.about_usage_body),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
 
             SectionHeader(stringResource(R.string.about_privacy_title), entryId = "about.privacy")
             Text(

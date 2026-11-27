@@ -101,7 +101,14 @@
   恢复普通网页跳转。本地夹具 `www/series.html`（第1集/第2集/全集 + 立即播放）、`www/ep1~3.html`、
   `www/public.html`（单链接）、`www/hls.html`（m3u8）。注意：原生 `<video controls>` 的播放键
   真实点按不会产生 click（Chromium 媒体控件吃掉），脚本用 video 上的 `touchend` 兜底（位移 ≤12px）；
-  验证时直接点视频画面，或 `document.querySelector('video').click()`
+  验证时直接点视频画面，或 `document.querySelector('video').click()`。画面为 `TextureView`，
+  模拟器上可用 `adb emu screenrecord screenshot <hostDir>` 抓宿主机合成结果确认真的出画（不再有
+  SurfaceView 半屏黑块）
+- **真实剧集站（配置探针）**：`mh-ys.cc` 这类站点把 m3u8 放在 `window.player_aaaa.url`、播放器在 iframe 里
+  用 hls.js 拉流，隐藏 WebView 抓不到请求。回归时打开任意剧集页点「第N集」：应立刻出现播放器并在
+  「正在解析视频…」后（冷启动最长约 12.5 s）开播，chip 选中被点那集（不是当前页那集）且按集数升序
+  （推荐位/其它剧的「第N集」不应混入）；播放器内连续切集不应一直转圈（旧解析结果会因 session 失效被丢弃），
+  失败显示错误文案与「重试」。排查直接看 设置→日志（无需 logcat）
 - **播放器下载与本地回放**：播放器点下载 → Toast「已开始下载」→ 菜单「下载」可见「下载中 x% / 已完成」；
   点已完成条目用内置播放器播放（`file://`，MediaController 可拖动）；删除条目后行消失，`adb shell
   run-as <pkg> ls files/../..`（或 `/sdcard/Android/data/<pkg>/files/Movies/puff/`）里文件同时删除。
@@ -109,3 +116,12 @@
 - **模拟器媒体解码坑**：本地 mp4 需服务器支持 Range（python `http.server` 不支持，NuPlayer 会报
   "cannot play this video"；用支持 206 的简易 node 服务器 + `adb reverse`）；本模拟器 DownloadManager
   对任何 URL 都停 0%，系统下载路径的验证不要依赖它
+- **日志页**：设置→更多→日志：最近的记录按时间倒序显示（新的在上），停留期间解析/下载等操作产生的
+  日志会实时刷新；「复制」写入剪贴板；「清空日志」后列表为空且 `run-as <pkg> ls files/logs` 为空；
+  保留天数选择 1/3/7/14/30 会立即落盘（`settings.xml` 的 `log_retention_days`），改小后本次启动的
+  清理即生效。未捕获异常可在 `puff-*.log` 里看到 `E/Crash`
+- **关于页**：显示版本号与构建时间（`BuildConfig.BUILD_TIME`），「使用说明」段落完整可滚；
+  版本号 300ms 内连点 6 次仍能解锁隐藏功能（回归彩蛋未被新文案挤掉）
+- **自动版本号**：连续两次 debug 打包，第二次 APK 的 versionName 构建号 +1、versionCode 更大
+  （`aapt dump badging` 或 `dumpsys package`），旧包在装新包应能正常升级；release 构建的
+  versionName 必须恰为基础版本（不含构建号），`scripts/release.sh` 的 sed/断言按 `baseVersion*` 工作

@@ -255,6 +255,20 @@
     <!-- About -->
     <string name="entry_about">アプリ情報</string>
     <string name="about_version">バージョン %1$s</string>
+    <string name="about_build_time">ビルド日時 %1$s</string>
+    <string name="about_usage_title">使い方</string>
+    <string name="about_usage_body">1. 上部のアドレスバーに URL かキーワードを入力して Enter；\n2. 下部ツールバー：戻る/進む、タブ、ブックマーク、履歴、ダウンロード、設定；\n3. ウェブ動画：設定で「内蔵プレーヤーを使う」をオンにし、再生ボタンやエピソードをタップすると内蔵プレーヤーで再生されます。エピソード切替とダウンロードも可能；\n4. 広告ブロック、プロキシ、UA、ズームは設定で変更；\n5. 問題が起きたら 設定 → ログ で実行記録を確認し、コピーして報告してください。</string>
+    <string name="entry_logs">ログ</string>
+    <string name="logs_retention">ログの保存期間</string>
+    <string name="logs_retention_desc">起動のたびに古いログを自動削除します</string>
+    <plurals name="logs_days">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <string name="logs_clear">ログを消去</string>
+    <string name="logs_cleared">ログを消去しました</string>
+    <string name="logs_empty">ログはありません</string>
+    <string name="logs_copy">コピー</string>
+    <string name="logs_copied">ログをコピーしました</string>
     <string name="about_github">GitHub リポジトリ</string>
     <string name="about_privacy_title">プライバシー</string>
     <string name="about_privacy_body">すべてのデータは端末内にのみ保存されます：設定・ブックマーク・履歴はローカル、保存パスワードは Android Keystore で暗号化。アカウント・統計・送信は一切ありません。通信が発生するのは：ページの閲覧、広告ブロック規則（EasyList）のオンライン更新、設定したプロキシ規則リストのダウンロードのみ。</string>
@@ -305,6 +319,9 @@
     <string name="player_resolving">動画を解析中…</string>
     <string name="player_not_found">再生できる動画が見つかりません</string>
     <string name="player_play_failed">再生に失敗しました：この動画を再生できません</string>
+    <string name="player_retry">再試行</string>
+    <string name="player_play">再生</string>
+    <string name="player_pause">一時停止</string>
     <string name="player_episodes">エピソード</string>
     <string name="video_fallback_open">動画が見つからないため元のページを開きました</string>
     <string name="menu_downloads">ダウンロード</string>

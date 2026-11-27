@@ -288,6 +288,20 @@
     <!-- 关于页 -->
     <string name="entry_about">关于</string>
     <string name="about_version">版本 %1$s</string>
+    <string name="about_build_time">构建时间 %1$s</string>
+    <string name="about_usage_title">使用说明</string>
+    <string name="about_usage_body">1. 顶部地址栏输入网址或关键词，回车打开；\n2. 底部工具栏：后退/前进、标签页、书签、历史、下载与设置；\n3. 网页视频：设置中开启「使用独立播放器播放」后，点网页里的播放按钮或剧集即用内置播放器播放，可在播放器内切集、下载；\n4. 广告拦截、代理、UA、缩放等均在设置中调整；\n5. 遇到问题可在设置 → 日志查看运行记录，复制后反馈。</string>
+    <string name="entry_logs">日志</string>
+    <string name="logs_retention">日志保留</string>
+    <string name="logs_retention_desc">每次启动自动删除更早的日志</string>
+    <plurals name="logs_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <string name="logs_clear">清空日志</string>
+    <string name="logs_cleared">日志已清空</string>
+    <string name="logs_empty">暂无日志</string>
+    <string name="logs_copy">复制</string>
+    <string name="logs_copied">日志已复制</string>
     <string name="easter_egg_unlocked">已开启隐藏功能</string>
     <string name="notif_rationale_title">允许通知</string>
     <string name="notif_rationale_body">下载时可以在通知栏看到进度和完成提醒。需要通知权限才能显示这些提醒；不允许也可以正常下载，只是不会弹提醒。</string>
@@ -306,6 +320,9 @@
     <string name="player_resolving">正在解析视频…</string>
     <string name="player_not_found">未找到可播放的视频</string>
     <string name="player_play_failed">播放失败：无法播放该视频</string>
+    <string name="player_retry">重试</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
     <string name="player_episodes">剧集</string>
     <string name="video_fallback_open">未找到视频，已打开原页面</string>
     <string name="menu_downloads">下载</string>

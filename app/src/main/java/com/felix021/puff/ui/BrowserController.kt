@@ -10,6 +10,7 @@ import com.felix021.puff.PuffApp
 import com.felix021.puff.browser.MediaResolver
 import com.felix021.puff.browser.TabManager
 import com.felix021.puff.data.ThemeMode
+import com.felix021.puff.util.AppLog
 import com.felix021.puff.util.HlsDownloader
 import com.felix021.puff.util.MediaUtils
 import com.felix021.puff.util.UrlUtils
@@ -293,6 +294,19 @@ class BrowserController(val activity: MainActivity) {
 
     // ---------- 独立播放器 ----------
 
+    /** 播放器请求代号：解析回调必须对应当前请求，避免切集/关窗后旧结果覆盖新状态 */
+    private var playerRequest = 0
+
+    private fun samePage(a: String, b: String): Boolean =
+        a == b || a.trimEnd('/') == b.trimEnd('/')
+
+    private fun normalizeIndex(episodes: List<Pair<String, String>>, pageUrl: String, title: String): Int {
+        val byUrl = episodes.indexOfFirst { samePage(it.second, pageUrl) }
+        if (byUrl >= 0) return byUrl
+        if (title.isBlank()) return -1
+        return episodes.indexOfFirst { it.first.trim() == title.trim() }
+    }
+
     /** 页面视频意图：有直链立即可播；剧集页在隐藏 WebView 里解析，失败回退打开原页面 */
     private fun handleVideoRequest(
         pageUrl: String,
@@ -300,15 +314,37 @@ class BrowserController(val activity: MainActivity) {
         title: String,
         episodes: List<Pair<String, String>>,
     ) {
+        AppLog.i(
+            "Player",
+            "intent page=$pageUrl media=${mediaUrl ?: "-"} eps=${episodes.size} title=$title",
+        )
         tabManager.currentId.value?.let { tabManager.pausePageVideos(it) }
         if (mediaUrl != null) {
             openPlayer(mediaUrl, pageUrl, title, episodes)
             return
         }
+        // 先点亮播放器进度态：解析要几秒，什么都没出现会被当成「点了没反应」
+        val host = UrlUtils.hostOf(pageUrl)
+        val req = ++playerRequest
+        player.value = PlayerState(
+            title = title.ifBlank { host.ifEmpty { activity.getString(R.string.downloads_title) } },
+            mediaUrl = "",
+            pageUrl = pageUrl,
+            episodes = episodes,
+            currentIndex = normalizeIndex(episodes, pageUrl, title),
+            resolving = true,
+            userAgent = tabManager.currentWebView?.settings?.userAgentString,
+        )
         resolver.resolve(pageUrl) { found ->
+            // 解析期间用户可能已关掉播放器/切了别的视频：旧结果直接丢弃
+            if (req != playerRequest) return@resolve
+            val now = player.value ?: return@resolve
             if (found != null) {
-                openPlayer(found, pageUrl, title, episodes)
+                AppLog.i("Player", "resolved ${found.take(160)}")
+                player.value = now.copy(mediaUrl = found, resolving = false, error = null)
             } else {
+                AppLog.w("Player", "resolve failed, fallback to page $pageUrl")
+                player.value = null
                 Toast.makeText(activity, activity.getString(R.string.video_fallback_open), Toast.LENGTH_SHORT).show()
                 tabManager.loadInCurrent(pageUrl)
             }
@@ -321,9 +357,8 @@ class BrowserController(val activity: MainActivity) {
         title: String,
         episodes: List<Pair<String, String>>,
     ) {
-        val index = episodes.indexOfFirst { it.second == pageUrl }
-            .takeIf { it >= 0 }
-            ?: episodes.indexOfFirst { it.first == title }
+        val index = normalizeIndex(episodes, pageUrl, title)
+        AppLog.i("Player", "open media=${mediaUrl.take(160)} eps=${episodes.size} index=$index")
         player.value = PlayerState(
             title = title.ifBlank {
                 UrlUtils.hostOf(pageUrl).ifEmpty { activity.getString(R.string.downloads_title) }
@@ -336,30 +371,58 @@ class BrowserController(val activity: MainActivity) {
         )
     }
 
-    /** 播放器内切换剧集：解析该集页面后换片 */
+    /** 播放器内切换剧集：解析该集页面后换片；结果只认本次请求 */
     fun selectPlayerEpisode(index: Int) {
         val cur = player.value ?: return
         val ep = cur.episodes.getOrNull(index) ?: return
-        if (index == cur.currentIndex && ep.second == cur.pageUrl) return
-        if (ep.second == cur.pageUrl) {
+        if (index == cur.currentIndex && samePage(ep.second, cur.pageUrl)) return
+        if (samePage(ep.second, cur.pageUrl)) {
             player.value = cur.copy(currentIndex = index, title = ep.first, error = null)
             return
         }
-        player.value = cur.copy(resolving = true, error = null)
+        val req = ++playerRequest
+        AppLog.i("Player", "switch ep #$index ${ep.first} -> ${ep.second}")
+        // 目标集与页码立即生效：解析失败时重试也指向这一集，不会退回上一集
+        player.value = cur.copy(
+            resolving = true,
+            error = null,
+            mediaUrl = "",
+            pageUrl = ep.second,
+            title = ep.first,
+            currentIndex = index,
+        )
         resolver.resolve(ep.second) { found ->
+            if (req != playerRequest) return@resolve
             val now = player.value ?: return@resolve
             if (found != null) {
-                player.value = now.copy(
-                    mediaUrl = found,
-                    pageUrl = ep.second,
-                    title = ep.first,
-                    currentIndex = index,
-                    resolving = false,
-                    error = null,
-                )
+                AppLog.i("Player", "ep resolved ${found.take(160)}")
+                player.value = now.copy(mediaUrl = found, resolving = false, error = null)
             } else {
-                Toast.makeText(activity, activity.getString(R.string.player_not_found), Toast.LENGTH_SHORT).show()
-                player.value = now.copy(resolving = false)
+                AppLog.w("Player", "ep resolve failed ${ep.second}")
+                player.value = now.copy(resolving = false, error = activity.getString(R.string.player_not_found))
+            }
+        }
+    }
+
+    /** 播放失败重试：有直链就重新加载，否则重解析当前集页面 */
+    fun retryPlayer() {
+        val cur = player.value ?: return
+        if (cur.mediaUrl.isNotEmpty()) {
+            AppLog.i("Player", "retry media ${cur.mediaUrl.take(160)}")
+            player.value = cur.copy(error = null)
+            return
+        }
+        if (cur.pageUrl.isBlank() || !cur.pageUrl.startsWith("http")) return
+        val req = ++playerRequest
+        AppLog.i("Player", "retry resolve ${cur.pageUrl}")
+        player.value = cur.copy(resolving = true, error = null)
+        resolver.resolve(cur.pageUrl) { found ->
+            if (req != playerRequest) return@resolve
+            val now = player.value ?: return@resolve
+            if (found != null) {
+                player.value = now.copy(mediaUrl = found, resolving = false, error = null)
+            } else {
+                player.value = now.copy(resolving = false, error = activity.getString(R.string.player_not_found))
             }
         }
     }
@@ -367,6 +430,7 @@ class BrowserController(val activity: MainActivity) {
     fun downloadPlayerVideo() {
         val p = player.value ?: return
         if (p.local) return
+        AppLog.i("Player", "download ${p.mediaUrl.take(160)}")
         if (container.proxy.blocksSystemDownload) {
             Toast.makeText(activity, activity.getString(R.string.download_proxy_warning), Toast.LENGTH_LONG).show()
         }
@@ -380,6 +444,7 @@ class BrowserController(val activity: MainActivity) {
 
     /** 下载列表点击：本地文件/系统下载 Uri 都用独立播放器播放 */
     fun playDownloaded(uri: android.net.Uri, title: String) {
+        AppLog.i("Player", "open local $uri")
         player.value = PlayerState(
             title = title.ifBlank { uri.lastPathSegment ?: "" },
             mediaUrl = uri.toString(),
@@ -392,15 +457,18 @@ class BrowserController(val activity: MainActivity) {
 
     fun reportPlayerError() {
         val p = player.value ?: return
+        AppLog.w("Player", "play error media=${p.mediaUrl.take(160)}")
         player.value = p.copy(error = activity.getString(R.string.player_play_failed))
     }
 
     fun closePlayer() {
+        playerRequest++
         player.value = null
         resolver.cancel()
     }
 
     fun destroyPlayer() {
+        playerRequest++
         player.value = null
         resolver.cancel()
         tabManager.onVideoRequest = null

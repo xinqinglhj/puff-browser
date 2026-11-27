@@ -255,6 +255,21 @@
     <!-- About -->
     <string name="entry_about">Über</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_build_time">Build-Zeit %1$s</string>
+    <string name="about_usage_title">Bedienung</string>
+    <string name="about_usage_body">1. URL oder Suchbegriffe in die Adressleiste eingeben und Enter drücken;\n2. Untere Leiste: Zurück/Vorwärts, Tabs, Lesezeichen, Verlauf, Downloads und Einstellungen;\n3. Webvideos: In den Einstellungen „Integrierten Player verwenden“ aktivieren, dann Wiedergabetaste oder Episode antippen — die Wiedergabe läuft im integrierten Player, inklusive Episodenwechsel und Download;\n4. Werbeblocker, Proxy, UA und Zoom werden in den Einstellungen konfiguriert;\n5. Bei Problemen unter Einstellungen → Protokolle die Laufzeitaufzeichnungen ansehen und für Rückmeldungen kopieren.</string>
+    <string name="entry_logs">Protokolle</string>
+    <string name="logs_retention">Aufbewahrung der Protokolle</string>
+    <string name="logs_retention_desc">Ältere Protokolle werden bei jedem Start gelöscht</string>
+    <plurals name="logs_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="logs_clear">Protokolle löschen</string>
+    <string name="logs_cleared">Protokolle gelöscht</string>
+    <string name="logs_empty">Keine Protokolle</string>
+    <string name="logs_copy">Kopieren</string>
+    <string name="logs_copied">Protokolle kopiert</string>
     <string name="about_github">GitHub-Repository</string>
     <string name="about_privacy_title">Datenschutz</string>
     <string name="about_privacy_body">Alle Daten bleiben auf diesem Gerät: Einstellungen, Lesezeichen und Verlauf lokal gespeichert, gespeicherte Passwörter mit dem Android Keystore verschlüsselt. Keine Konten, keine Analytik, keine Uploads. Das Netzwerk wird nur benötigt für: das Surfen, Online-Updates der Werberegeln (EasyList) und das Herunterladen der von Ihnen konfigurierten Proxy-Regellisten.</string>
@@ -304,6 +319,9 @@
     <string name="player_resolving">Video wird gesucht…</string>
     <string name="player_not_found">Kein abspielbares Video gefunden</string>
     <string name="player_play_failed">Wiedergabe fehlgeschlagen: Video nicht abspielbar</string>
+    <string name="player_retry">Erneut versuchen</string>
+    <string name="player_play">Abspielen</string>
+    <string name="player_pause">Pause</string>
     <string name="player_episodes">Episoden</string>
     <string name="video_fallback_open">Kein Video gefunden, Seite wurde geöffnet</string>
     <string name="menu_downloads">Downloads</string>

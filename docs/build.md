@@ -14,6 +14,16 @@
 - 两者**同签名**（puff 专属 key），可并存互不覆盖
 - debug 包 `am start` 必须用全类名：`com.felix021.puff.dev/com.felix021.puff.MainActivity`（`.MainActivity` 简写会按 applicationId 展开而报错）
 
+## 版本号（2026-11-26 起）
+
+- **基础版本**写在 `app/build.gradle.kts` 的 `val baseVersionCode` / `val baseVersionName`，release 构建原样使用，发版脚本只改这两行
+- **每次 debug 打包自动升级**：构建号记在项目根 `.gradle/puff-build.properties`（gitignore，`clean` 不删），
+  `assembleDebug` 递增 `count`，`versionName = "<base>.<count>"`；`versionCode = 1_000_000 + 2020-01-01 起的秒数`，
+  跨 clean/换机也单调，避免「降级安装失败」。`bundle`/`*Package` 任务同样视为打包
+- 打包时把 `BUILD_TIME`（`yyyy-MM-dd HH:mm`）写入 `BuildConfig`，关于页展示；
+  IDE 同步/单测等非打包任务不递增、沿用上次记录
+- 发版脚本按 `baseVersion*` 写入并用 aapt 断言 APK 的 versionCode/versionName 与入参一致
+
 ## 签名
 
 - puff 专属独立 key（**不与其他项目共享**），凭据在机器本地私有仓库（见根 AGENTS.md 的「本机构建环境」），主仓库只含路径逻辑、无凭据
@@ -29,7 +39,7 @@ GitHub 仓库 `puff-browser/puff-browser`（公开，org 仓），release APK �
 一条命令：`./scripts/release.sh <version>`（如 `1.0.1`），它会依次：
 
 0. 前置强约束：工作区必须干净，否则直接拦截退出
-1. 写版本号（versionCode = major×10000+minor×100+patch，versionName = 入参）
+1. 写基础版本号（`baseVersionCode = major×10000+minor×100+patch`，`baseVersionName = 入参`）
 2. `clean assembleRelease` + aapt **强断言**：包名必须恰好是 `com.felix021.puff`（带 `.dev` 等后缀的包直接拦截）、versionCode/versionName 与入参一致——防止把 debug 包当正式包发出去、或版本没生效发了旧包
 3. 真机 smoke（装→启动→起始页渲染→卸载，不影响设备上的 dev 包）；多台设备在线时用 `ADB_TARGET=<serial>` 指定目标，否则拦截
 4. 提交版本号、打 tag `v<version>`、推 main 与 tag

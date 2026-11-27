@@ -13,6 +13,7 @@ import com.felix021.puff.AppContainer
 import com.felix021.puff.data.BrowserSettings
 import com.felix021.puff.data.ThemeMode
 import com.felix021.puff.data.resolveUa
+import com.felix021.puff.util.AppLog
 import com.felix021.puff.util.Downloader
 import com.felix021.puff.util.MediaUtils
 import com.felix021.puff.util.UrlUtils
@@ -617,6 +618,7 @@ class TabManager(
             val title = label.ifBlank { current?.title.orEmpty() }
             when {
                 href.isEmpty() -> {
+                    AppLog.d("Player", "pending media for tab $tabId")
                     pendingVideos[tabId] = PendingVideo(title, episodes, System.currentTimeMillis() + 20_000)
                 }
                 MediaUtils.isMediaUrl(href) -> onVideoRequest?.invoke(pageUrl, href, title, episodes)
@@ -634,6 +636,7 @@ class TabManager(
             return
         }
         pendingVideos.remove(tabId)
+        AppLog.i("Player", "media request ${url.take(160)}")
         handler.post {
             if (tabId != _currentId.value) return@post
             onVideoRequest?.invoke(urlOf(tabId) ?: "", url, pending.title, pending.episodes)

@@ -255,6 +255,21 @@
     <!-- About -->
     <string name="entry_about">About</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_build_time">Build time %1$s</string>
+    <string name="about_usage_title">How to use</string>
+    <string name="about_usage_body">1. Type a URL or keywords in the address bar and press Enter;\n2. Bottom toolbar: back/forward, tabs, bookmarks, history, downloads and settings;\n3. Web videos: enable “Use standalone player” in Settings, then tap a play button or episode to play it in the built-in player, where you can switch episodes and download;\n4. Ad blocking, proxy, UA and zoom are configured in Settings;\n5. If something goes wrong, open Settings → Logs to view runtime records and copy them for feedback.</string>
+    <string name="entry_logs">Logs</string>
+    <string name="logs_retention">Log retention</string>
+    <string name="logs_retention_desc">Older logs are deleted automatically on each launch</string>
+    <plurals name="logs_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="logs_clear">Clear logs</string>
+    <string name="logs_cleared">Logs cleared</string>
+    <string name="logs_empty">No logs yet</string>
+    <string name="logs_copy">Copy</string>
+    <string name="logs_copied">Logs copied</string>
     <string name="about_github">GitHub repository</string>
     <string name="about_privacy_title">Privacy</string>
     <string name="about_privacy_body">All data stays on this device: settings, bookmarks and history are stored locally, saved passwords are encrypted with the Android Keystore. No accounts, no analytics, no uploads. The network is used only for: browsing pages, updating ad-block rules (EasyList) online, and downloading proxy rule lists you configure.</string>
@@ -305,6 +320,9 @@
     <string name="player_resolving">Finding video…</string>
     <string name="player_not_found">No playable video found</string>
     <string name="player_play_failed">Playback failed: cannot play this video</string>
+    <string name="player_retry">Retry</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
     <string name="player_episodes">Episodes</string>
     <string name="video_fallback_open">No video found; opened the page instead</string>
     <string name="menu_downloads">Downloads</string>

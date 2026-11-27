@@ -255,6 +255,21 @@
     <!-- About -->
     <string name="entry_about">À propos</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_build_time">Date de compilation %1$s</string>
+    <string name="about_usage_title">Mode d’emploi</string>
+    <string name="about_usage_body">1. Saisissez une URL ou des mots-clés dans la barre d’adresse puis Entrée ;\n2. Barre inférieure : précédent/suivant, onglets, favoris, historique, téléchargements et réglages ;\n3. Vidéos web : activez « Utiliser le lecteur intégré » dans les réglages, puis touchez un bouton de lecture ou un épisode pour le lire dans le lecteur intégré, où vous pouvez changer d’épisode et télécharger ;\n4. Blocage des publicités, proxy, UA et zoom se règlent dans les réglages ;\n5. En cas de problème, ouvrez Réglages → Journaux pour consulter les traces et les copier pour un retour.</string>
+    <string name="entry_logs">Journaux</string>
+    <string name="logs_retention">Conservation des journaux</string>
+    <string name="logs_retention_desc">Les journaux plus anciens sont supprimés à chaque démarrage</string>
+    <plurals name="logs_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="logs_clear">Effacer les journaux</string>
+    <string name="logs_cleared">Journaux effacés</string>
+    <string name="logs_empty">Aucun journal</string>
+    <string name="logs_copy">Copier</string>
+    <string name="logs_copied">Journaux copiés</string>
     <string name="about_github">Dépôt GitHub</string>
     <string name="about_privacy_title">Confidentialité</string>
     <string name="about_privacy_body">Toutes les données restent sur cet appareil : réglages, favoris et historique stockés localement, mots de passe enregistrés chiffrés avec Android Keystore. Pas de compte, pas de statistiques, aucun envoi. Le réseau ne sert qu\'à : consulter les pages, mettre à jour les règles de blocage (EasyList) en ligne et télécharger les listes de règles proxy que vous configurez.</string>
@@ -304,6 +319,9 @@
     <string name="player_resolving">Recherche de la vidéo…</string>
     <string name="player_not_found">Aucune vidéo lisible trouvée</string>
     <string name="player_play_failed">Lecture impossible : cette vidéo ne peut pas être lue</string>
+    <string name="player_retry">Réessayer</string>
+    <string name="player_play">Lire</string>
+    <string name="player_pause">Pause</string>
     <string name="player_episodes">Épisodes</string>
     <string name="video_fallback_open">Vidéo introuvable, page ouverte à la place</string>
     <string name="menu_downloads">Téléchargements</string>

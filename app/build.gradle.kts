@@ -1,8 +1,41 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 每次打包自动升级版本：debug 包 versionName 追加构建号、versionCode 用「秒」保证单调；
+// 发版仍走基础版本（release.sh 写 baseVersion* 并断言 APK 版本）。
+val packagingTasks = gradle.startParameter.taskNames
+val isPackaging = packagingTasks.any {
+    it.contains("assemble", true) || it.contains("bundle", true) || it.endsWith("Package", true)
+}
+val isDebugPackaging = isPackaging && packagingTasks.any { it.contains("Debug", true) }
+val buildInfoFile = File(rootDir, ".gradle/puff-build.properties")
+val buildInfo = Properties().apply {
+    if (buildInfoFile.isFile) runCatching { buildInfoFile.inputStream().use { load(it) } }
+}
+val buildCount = (buildInfo.getProperty("count")?.toIntOrNull() ?: 0) + if (isDebugPackaging) 1 else 0
+val buildTime = if (isPackaging) {
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+} else {
+    buildInfo.getProperty("time") ?: "unknown"
+}
+if (isPackaging) {
+    buildInfoFile.parentFile?.mkdirs()
+    runCatching { buildInfoFile.writeText("count=$buildCount\ntime=$buildTime\n") }
+}
+// debug versionCode：2020-01-01 起的秒数 + 偏移，跨 clean/换机也单调，避免降级安装失败
+val autoVersionCode = 1_000_000 +
+    ((System.currentTimeMillis() / 1000 - 1_577_836_800L).coerceAtLeast(0)).toInt()
+// 发版脚本按这两个基础版本号写入并校验（release 构建不追加构建号）
+val baseVersionCode = 10001
+val baseVersionName = "1.0.1"
 
 android {
     namespace = "com.felix021.puff"
@@ -12,8 +45,10 @@ android {
         applicationId = "com.felix021.puff"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10001
-        versionName = "1.0.1"
+        // 发版脚本按 baseVersion* 写入并校验（release 构建不追加构建号）
+        versionCode = if (isDebugPackaging) autoVersionCode else baseVersionCode
+        versionName = if (isDebugPackaging) "$baseVersionName.$buildCount" else baseVersionName
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
 
     // puff 专属签名（独立 key，不与其他项目共享）。凭据在机器本地私有仓库

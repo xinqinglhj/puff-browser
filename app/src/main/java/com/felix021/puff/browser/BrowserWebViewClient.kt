@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.felix021.puff.util.AppLog
 import com.felix021.puff.util.UrlUtils
 import com.felix021.puff.R
 
@@ -138,10 +139,12 @@ class BrowserWebViewClient(
         }
         val desc = error.description?.toString().orEmpty()
             .ifEmpty { tm.context.getString(R.string.network_error) }
+        AppLog.w("WebView", "load error ${request.url}: $desc")
         tm.updateState(tabId) { it.copy(loading = false, error = desc) }
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        AppLog.e("WebView", "render process gone (crashed=${detail.didCrash()}) tab=$tabId")
         tm.onRenderGone(tabId)
         return true
     }
