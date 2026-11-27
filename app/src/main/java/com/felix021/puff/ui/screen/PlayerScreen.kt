@@ -1,6 +1,7 @@
 package com.felix021.puff.ui.screen
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -52,6 +53,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -70,9 +72,13 @@ fun PlayerOverlay(controller: BrowserController) {
     val player = controller.player.value ?: return
     BackHandler { controller.closePlayer() }
     val activity = controller.activity
+    // 播放器按视频宽高比自动切横竖屏；退出时恢复系统自动旋转
     DisposableEffect(Unit) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        onDispose {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
     Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(
@@ -126,7 +132,19 @@ fun PlayerOverlay(controller: BrowserController) {
                             Text(stringResource(R.string.player_retry))
                         }
                     }
-                    else -> PlayerVideo(player, controller::reportPlayerError)
+                    else -> PlayerVideo(
+                        player,
+                        controller::reportPlayerError,
+                    ) { ratio ->
+                        val target = if (ratio > 1.05f) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        }
+                        if (activity.requestedOrientation != target) {
+                            activity.requestedOrientation = target
+                        }
+                    }
                 }
             }
             if (player.episodes.isNotEmpty()) {
@@ -172,9 +190,10 @@ private fun EpisodeRow(player: PlayerState, onSelect: (Int) -> Unit) {
  * 而 TextureView 在应用窗口内绘制，不受影响；同时恢复画面后旋转/缩放也更稳。
  */
 @Composable
-private fun PlayerVideo(player: PlayerState, onError: () -> Unit) {
+private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Float) -> Unit) {
     val context = LocalContext.current
     val currentOnError by rememberUpdatedState(onError)
+    val currentOnAspect by rememberUpdatedState(onAspect)
     var prepared by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(true) }
@@ -194,12 +213,16 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit) {
                 buffering = false
                 duration = total
                 ratio = r
+                currentOnAspect(r)
             },
             onPlaying = { p ->
                 playing = p
                 if (p) buffering = false
             },
-            onSize = { r -> ratio = r },
+            onSize = { r ->
+                ratio = r
+                currentOnAspect(r)
+            },
             onBuffering = { b -> buffering = b },
         )
     }
@@ -235,10 +258,11 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // 横屏时容器高度可能小于按宽度算出的 16:9 高度，画面外框会溢出并盖住顶部栏；
+    // 只给宽高比、让 aspectRatio 在容器内取最大可用尺寸（先宽后高自动回退），并裁剪兜底
+    Box(Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
         Box(
             Modifier
-                .fillMaxWidth()
                 .aspectRatio(ratio)
                 .align(Alignment.Center),
         ) {

@@ -112,7 +112,8 @@ object JsScripts {
           // 幂等标记由 install() 设；外层不能再先设，否则主文档的 install 直接被跳过
           var NONCE = $n;
           // LOOK 用于「这是不是播放/剧集类可点元素」；EPRE 只用于收集剧集列表，收紧到编号形态
-          var LOOK = /播放|观看|在線看|在线看|立即看|第\s*[0-9一二三四五六七八九十百千零两]+\s*[集话話期季篇]|全\s*[集部]|正片|预告|預告|HD|高清|EP?\s*[0-9]+|更新至/i;
+          // 「更新至N集」是目录卡片角标而非播放入口，不能当成播放意图
+          var LOOK = /播放|观看|在線看|在线看|立即看|第\s*[0-9一二三四五六七八九十百千零两]+\s*[集话話期季篇]|全\s*[集部]|正片|预告|預告|HD|高清|EP?\s*[0-9]+/i;
           var EPRE = /第\s*([0-9]+|[一二三四五六七八九十百千零两]+)\s*[集话話期季篇回]|^\s*EP?\s*[._-]?\s*([0-9]{1,4})\s*$|^\s*([0-9]{1,4})\s*$/i;
           var CLS = /(^|[\s_-])(play|player|video|episode|bofang|juji)([\s_-]|$)/i;
           var EP = /(^|[\s_-])ep\s*-?\d/i;
@@ -172,17 +173,25 @@ object JsScripts {
             } catch (e) {}
             return '';
           }
-          // 剧集列表：只认编号文本；优先「与当前页同一条线路」的链接（路径前缀 + 纯尾号），
-          // 去重按集数、按集数升序。避免把推荐位/其它剧/第N页当成剧集，顺序也不再乱。
+          // 剧集列表：只认编号文本；优先「与被点链接同一条线路」的链接（路径前缀 + 纯尾号），
+          // 从详情页/列表页点某集时不按当前页（否则多线路站点会串线），去重按集数、升序。
           function episodes(doc, skip) {
             try {
               var loc = doc.location || window.location;
               var here = (loc && loc.href) || '';
               var herePath = (loc && loc.pathname) || '/';
+              // 参考路径：被点链接能看出「.../<数字>」时以它为准，否则用当前页
+              var refPath = herePath;
+              if (skip) {
+                try {
+                  var sp = new URL(skip, here).pathname;
+                  if (/(\d+)(?:\.\w+)?\/?$/.test(sp)) refPath = sp;
+                } catch (e) {}
+              }
               // /mhyskan/211807-4-1/ -> /mhyskan/211807-4-
-              var fam = herePath.replace(/(\d+)(?:\.\w+)?\/?$/, '');
-              var dir = herePath.replace(/[^\/]*$/, '');
-              var rest = herePath.slice(dir.length);
+              var fam = refPath.replace(/(\d+)(?:\.\w+)?\/?$/, '');
+              var dir = refPath.replace(/[^\/]*$/, '');
+              var rest = refPath.slice(dir.length);
               var fm = rest.match(/^(\D*?)(\d+)/);
               var stem = fm ? dir + fm[1] + fm[2] : dir;
               var list = doc.querySelectorAll('a[href]');
@@ -248,6 +257,8 @@ object JsScripts {
                 var a = t.closest ? t.closest('a[href]') : null;
                 var inVideo = t.tagName === 'VIDEO' || (t.closest && t.closest('video'));
                 var label = textOf(a || t);
+                // 目录卡片角标（更新至N集/已完结）不是播放入口：外层类名含 play 也不拦截，按普通导航进入详情页
+                if (!inVideo && /更新至|已完结|完结/.test(label) && !/播放|观看|立即看/.test(label)) return;
                 if (!inVideo && !looksPlay(a || t, label)) return;
                 var href = a ? (a.getAttribute('href') || '') : '';
                 var realLink = !!(a && /^https?:/i.test(a.href || '') &&
