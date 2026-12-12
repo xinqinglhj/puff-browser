@@ -19,13 +19,15 @@ grep -n "baseVersion" app/build.gradle.kts | head -2
 
 # 2) 构建 + 强校验（铁律：clean + no-daemon）
 ./gradlew clean assembleRelease --no-daemon
-APK=app/build/outputs/apk/release/app-release.apk
+# 产物名带版本（app/build.gradle.kts 的产物命名规则）：puff-<versionName>-release.apk
+APK=app/build/outputs/apk/release/puff-$V-release.apk
+[ -f "$APK" ] || { echo "拦截：未找到 $APK，检查产物命名规则"; exit 1; }
 AAPT=${AAPT:-$(ls /opt/android-sdk/build-tools/*/aapt | tail -1)}
 BADGING=$($AAPT dump badging "$APK" | head -1)
 echo "$BADGING"
 
 # 2.1) 强约束：上传的必须是正式包（applicationId 无后缀）且版本与入参一致。
-# 拦两类事故：把 app-debug.apk（.dev 包）当正式包发出去；改了版本号却发了旧包。
+# 拦两类事故：把 puff-*-debug.apk（.dev 包）当正式包发出去；改了版本号却发了旧包。
 PKG=$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
 PKG_CODE=$(echo "$BADGING" | sed -n "s/^package: name='[^']*' versionCode='\([0-9]*\)'.*/\1/p")
 PKG_VNAME=$(echo "$BADGING" | sed -n "s/^package: name='[^']*' versionCode='[0-9]*' versionName='\([^']*\)'.*/\1/p")

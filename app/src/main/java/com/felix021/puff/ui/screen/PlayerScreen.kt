@@ -24,15 +24,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +82,8 @@ fun PlayerOverlay(controller: BrowserController) {
     val player = controller.player.value ?: return
     BackHandler { controller.closePlayer() }
     val activity = controller.activity
+    // 倍速提升到播放器会话级：切集会重建 PlayerVideo，不能让它重置
+    var speed by remember { mutableFloatStateOf(1f) }
     // 播放器按视频宽高比自动切横竖屏；退出时恢复系统自动旋转
     DisposableEffect(Unit) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -134,7 +146,10 @@ fun PlayerOverlay(controller: BrowserController) {
                     }
                     else -> PlayerVideo(
                         player,
+                        speed,
+                        { speed = it },
                         controller::reportPlayerError,
+                        controller::selectPlayerEpisode,
                     ) { ratio ->
                         val target = if (ratio > 1.05f) {
                             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -190,7 +205,14 @@ private fun EpisodeRow(player: PlayerState, onSelect: (Int) -> Unit) {
  * 而 TextureView 在应用窗口内绘制，不受影响；同时恢复画面后旋转/缩放也更稳。
  */
 @Composable
-private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Float) -> Unit) {
+private fun PlayerVideo(
+    player: PlayerState,
+    speed: Float,
+    onSpeedChange: (Float) -> Unit,
+    onError: () -> Unit,
+    onSelectEpisode: (Int) -> Unit,
+    onAspect: (Float) -> Unit,
+) {
     val context = LocalContext.current
     val currentOnError by rememberUpdatedState(onError)
     val currentOnAspect by rememberUpdatedState(onAspect)
@@ -203,6 +225,13 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Flo
     var showControls by remember { mutableStateOf(true) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
+    var speedMenu by remember { mutableStateOf(false) }
+    // 任一控制操作都重置自动隐藏计时（同一次显示内也要续期）
+    var controlsTick by remember { mutableIntStateOf(0) }
+    fun revealControls() {
+        showControls = true
+        controlsTick++
+    }
 
     val engine = remember {
         VideoEngine(
@@ -226,6 +255,8 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Flo
             onBuffering = { b -> buffering = b },
         )
     }
+    // 切集会重建播放器与引擎，这里把会话级倍速重新灌进去（引擎在 prepare 时应用）
+    LaunchedEffect(speed) { engine.setSpeed(speed) }
 
     LaunchedEffect(player.mediaUrl) {
         prepared = false
@@ -235,6 +266,8 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Flo
         duration = 0
         ratio = 16f / 9f
         dragging = false
+        speedMenu = false
+        showControls = true
         engine.load(
             player.mediaUrl,
             player.userAgent,
@@ -250,9 +283,9 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Flo
             delay(500)
         }
     }
-    // 播放中 3.5s 后自动隐藏控制条，点画面再唤出
-    LaunchedEffect(showControls, playing) {
-        if (showControls && playing) {
+    // 播放中 3.5s 后自动隐藏控制条；拖动进度/倍速菜单打开时不隐藏，点画面再唤出
+    LaunchedEffect(showControls, playing, dragging, speedMenu, controlsTick) {
+        if (showControls && playing && !dragging && !speedMenu) {
             delay(3500)
             showControls = false
         }
@@ -306,49 +339,140 @@ private fun PlayerVideo(player: PlayerState, onError: () -> Unit, onAspect: (Flo
         }
 
         if (showControls) {
-            Row(
+            Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color(0xB3000000))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                IconButton(onClick = { engine.toggle(); showControls = true }) {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playing) R.string.player_pause else R.string.player_play,
-                        ),
-                        tint = Color.White,
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        fmtTime(if (dragging) dragValue.toLong() else position),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
                     )
+                    Slider(
+                        value = (if (dragging) dragValue else position.coerceIn(0, duration.coerceAtLeast(0)))
+                            .toFloat(),
+                        onValueChange = { v ->
+                            dragging = true
+                            dragValue = v
+                        },
+                        onValueChangeFinished = {
+                            engine.seekTo(dragValue.toLong())
+                            position = dragValue.toLong()
+                            dragging = false
+                            revealControls()
+                        },
+                        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    )
+                    Text(
+                        fmtTime(duration),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    // 倍速切换：切集后保持，暂停时改速在下次播放生效
+                    Box {
+                        TextButton(
+                            onClick = { speedMenu = true; revealControls() },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Speed,
+                                contentDescription = stringResource(R.string.player_speed),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                fmtSpeed(speed),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
+                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                            SPEEDS.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(fmtSpeed(s)) },
+                                    onClick = {
+                                        speedMenu = false
+                                        onSpeedChange(s)
+                                        engine.setSpeed(s)
+                                        revealControls()
+                                    },
+                                    trailingIcon = if (s == speed) {
+                                        { Icon(Icons.Filled.Check, null) }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-                Text(
-                    fmtTime(if (dragging) dragValue.toLong() else position),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Slider(
-                    value = (if (dragging) dragValue else position.coerceIn(0, duration.coerceAtLeast(0)))
-                        .toFloat(),
-                    onValueChange = { v ->
-                        dragging = true
-                        dragValue = v
-                    },
-                    onValueChangeFinished = {
-                        engine.seekTo(dragValue.toLong())
-                        position = dragValue.toLong()
-                        dragging = false
-                        showControls = true
-                    },
-                    valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-                Text(
-                    fmtTime(duration),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                val hasEpisodes = player.episodes.isNotEmpty()
+                val canPrev = hasEpisodes && player.currentIndex > 0
+                val canNext = hasEpisodes && player.currentIndex in 0 until player.episodes.lastIndex
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasEpisodes) {
+                        IconButton(
+                            onClick = { onSelectEpisode(player.currentIndex - 1); revealControls() },
+                            enabled = canPrev,
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = stringResource(R.string.player_prev_episode),
+                                tint = if (canPrev) Color.White else Color(0x66FFFFFF),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { engine.seekBy(-10_000)?.let { position = it }; revealControls() },
+                    ) {
+                        Icon(
+                            Icons.Filled.Replay10,
+                            contentDescription = stringResource(R.string.player_rewind),
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = { engine.toggle(); revealControls() }) {
+                        Icon(
+                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(
+                                if (playing) R.string.player_pause else R.string.player_play,
+                            ),
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { engine.seekBy(10_000)?.let { position = it }; revealControls() },
+                    ) {
+                        Icon(
+                            Icons.Filled.Forward10,
+                            contentDescription = stringResource(R.string.player_forward),
+                            tint = Color.White,
+                        )
+                    }
+                    if (hasEpisodes) {
+                        IconButton(
+                            onClick = { onSelectEpisode(player.currentIndex + 1); revealControls() },
+                            enabled = canNext,
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = stringResource(R.string.player_next_episode),
+                                tint = if (canNext) Color.White else Color(0x66FFFFFF),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -362,6 +486,11 @@ private fun fmtTime(ms: Long): String {
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
+
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+private fun fmtSpeed(rate: Float): String =
+    String.format(Locale.US, "%.2f", rate).trimEnd('0').trimEnd('.') + "×"
 
 /**
  * MediaPlayer 生命周期封装：Surface 可能先于/晚于媒体地址到达，两边都到齐才 prepare。
@@ -381,6 +510,7 @@ private class VideoEngine(
     private var url: String? = null
     private var userAgent: String? = null
     private var referer: String? = null
+    private var speed = 1f
 
     fun attach(st: SurfaceTexture) {
         if (released) return
@@ -429,6 +559,7 @@ private class VideoEngine(
                 val h = m.videoHeight
                 onPrepared(m.duration.toLong(), if (w > 0 && h > 0) w.toFloat() / h else 16f / 9f)
                 m.start()
+                applySpeed()
                 onPlaying(true)
             }
             p.setOnVideoSizeChangedListener { _, w, h ->
@@ -464,6 +595,7 @@ private class VideoEngine(
                 onPlaying(false)
             } else {
                 m.start()
+                applySpeed()
                 onPlaying(true)
             }
         }
@@ -471,6 +603,28 @@ private class VideoEngine(
 
     fun seekTo(ms: Long) {
         runCatching { mp?.seekTo(ms.coerceAtLeast(0).toInt()) }
+    }
+
+    /** 相对快进/快退，返回落点（无播放器时返回 null）；到片头/片尾自动夹紧 */
+    fun seekBy(deltaMs: Long): Long? {
+        val m = mp ?: return null
+        val duration = runCatching { m.duration.toLong() }.getOrDefault(0L)
+        val current = runCatching { m.currentPosition.toLong() }.getOrDefault(0L)
+        val max = if (duration > 0) duration else Long.MAX_VALUE
+        val target = (current + deltaMs).coerceIn(0L, max)
+        runCatching { m.seekTo(target.toInt()) }
+        return target
+    }
+
+    fun setSpeed(rate: Float) {
+        speed = rate
+        // 暂停时设置 PlaybackParams 在部分机型会意外起播，等下次 start 生效
+        if (runCatching { mp?.isPlaying == true }.getOrDefault(false)) applySpeed()
+    }
+
+    private fun applySpeed() {
+        val m = mp ?: return
+        runCatching { m.playbackParams = m.playbackParams.setSpeed(speed) }
     }
 
     fun positionMs(): Long = runCatching { mp?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)

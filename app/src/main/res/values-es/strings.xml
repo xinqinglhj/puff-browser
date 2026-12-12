@@ -323,6 +323,11 @@
     <string name="player_play">Reproducir</string>
     <string name="player_pause">Pausar</string>
     <string name="player_episodes">Episodios</string>
+    <string name="player_rewind">Retroceder 10 s</string>
+    <string name="player_forward">Avanzar 10 s</string>
+    <string name="player_prev_episode">Episodio anterior</string>
+    <string name="player_next_episode">Episodio siguiente</string>
+    <string name="player_speed">Velocidad de reproducción</string>
     <string name="video_fallback_open">No se encontró el vídeo; se abrió la página original</string>
     <string name="menu_downloads">Descargas</string>
     <string name="downloads_title">Descargas</string>

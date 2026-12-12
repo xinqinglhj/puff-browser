@@ -100,6 +100,17 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // 产物文件名自动带版本：puff-<versionName>-<buildType>.apk，干净目录里也能一眼认出是哪个版本。
+    // AGP 8.7 的 VariantOutput 新 API 还没有 outputFileName，只能用老 variant API 改名。
+    @Suppress("DEPRECATION")
+    applicationVariants.all {
+        val vn = if (buildType.name == "debug") "$baseVersionName.$buildCount" else baseVersionName
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                "puff-$vn-${buildType.name}.apk"
+        }
+    }
 }
 
 dependencies {

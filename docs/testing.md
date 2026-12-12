@@ -113,7 +113,10 @@
   无解析失败）；在详情页/列表页点「第N集」时，chip 必须只取**被点链接所属线路**（如 `207136-1-*`
   与 `207136-2-*` 不能混），首 chip 选中被点那集。播放器按视频宽高比自动切横/竖屏，关闭后恢复系统
   自动旋转（`dumpsys window` 或截图宽高确认）。横屏下顶部栏（×/标题/下载）必须可见可点（16:9 画面
-  在矮容器里要等比缩放，不能溢出盖住顶栏，点 × 应关闭并回竖屏）
+  在矮容器里要等比缩放，不能溢出盖住顶栏，点 × 应关闭并回竖屏）。控制条：倍速菜单 0.5×–2× 切换后
+  播放速度实际变化（暂停时改速下次播放生效）且切集保持；快退/快进 10 s 后时间与画面同步；多集时
+  上一集/下一集只跳同线路相邻集，首集「上一集」、末集「下一集」为禁用态；任何操作应重新计时 3.5 s
+  再隐藏控制条，倍速菜单打开时不自动隐藏
 - **播放器下载与本地回放**：播放器点下载 → Toast「已开始下载」→ 菜单「下载」可见「下载中 x% / 已完成」；
   点已完成条目用内置播放器播放（`file://`，MediaController 可拖动）；删除条目后行消失，`adb shell
   run-as <pkg> ls files/../..`（或 `/sdcard/Android/data/<pkg>/files/Movies/puff/`）里文件同时删除。
@@ -129,4 +132,6 @@
   版本号 300ms 内连点 6 次仍能解锁隐藏功能（回归彩蛋未被新文案挤掉）
 - **自动版本号**：连续两次 debug 打包，第二次 APK 的 versionName 构建号 +1、versionCode 更大
   （`aapt dump badging` 或 `dumpsys package`），旧包在装新包应能正常升级；release 构建的
-  versionName 必须恰为基础版本（不含构建号），`scripts/release.sh` 的 sed/断言按 `baseVersion*` 工作
+  versionName 必须恰为基础版本（不含构建号），`scripts/release.sh` 的 sed/断言按 `baseVersion*` 工作。
+  产物文件名自动带版本：`app/build/outputs/apk/{debug,release}/puff-<versionName>-<buildType>.apk`，
+  文件名与 `aapt dump badging` 的 versionName 必须一致（发版脚本按该规则取包，改名规则漏改会直接拦截）

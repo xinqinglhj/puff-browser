@@ -324,6 +324,11 @@
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
     <string name="player_episodes">Episodes</string>
+    <string name="player_rewind">Back 10 seconds</string>
+    <string name="player_forward">Forward 10 seconds</string>
+    <string name="player_prev_episode">Previous episode</string>
+    <string name="player_next_episode">Next episode</string>
+    <string name="player_speed">Playback speed</string>
     <string name="video_fallback_open">No video found; opened the page instead</string>
     <string name="menu_downloads">Downloads</string>
     <string name="downloads_title">Downloads</string>

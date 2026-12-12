@@ -324,6 +324,11 @@
     <string name="player_play">播放</string>
     <string name="player_pause">暂停</string>
     <string name="player_episodes">剧集</string>
+    <string name="player_rewind">快退 10 秒</string>
+    <string name="player_forward">快进 10 秒</string>
+    <string name="player_prev_episode">上一集</string>
+    <string name="player_next_episode">下一集</string>
+    <string name="player_speed">播放速度</string>
     <string name="video_fallback_open">未找到视频，已打开原页面</string>
     <string name="menu_downloads">下载</string>
     <string name="downloads_title">下载</string>

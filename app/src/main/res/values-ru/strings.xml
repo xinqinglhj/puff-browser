@@ -326,6 +326,11 @@
     <string name="player_play">Воспроизвести</string>
     <string name="player_pause">Пауза</string>
     <string name="player_episodes">Эпизоды</string>
+    <string name="player_rewind">Назад на 10 с</string>
+    <string name="player_forward">Вперёд на 10 с</string>
+    <string name="player_prev_episode">Предыдущая серия</string>
+    <string name="player_next_episode">Следующая серия</string>
+    <string name="player_speed">Скорость воспроизведения</string>
     <string name="video_fallback_open">Видео не найдено, открыта исходная страница</string>
     <string name="menu_downloads">Загрузки</string>
     <string name="downloads_title">Загрузки</string>

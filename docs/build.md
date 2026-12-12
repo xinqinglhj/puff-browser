@@ -22,6 +22,10 @@
   跨 clean/换机也单调，避免「降级安装失败」。`bundle`/`*Package` 任务同样视为打包
 - 打包时把 `BUILD_TIME`（`yyyy-MM-dd HH:mm`）写入 `BuildConfig`，关于页展示；
   IDE 同步/单测等非打包任务不递增、沿用上次记录
+- **产物文件名自动带版本**（`applicationVariants` 改 `outputFileName`；AGP 8.7 的
+  `VariantOutput` 新 API 还没有该字段）：debug 为
+  `app/build/outputs/apk/debug/puff-<base>.<count>-debug.apk`，release 为
+  `app/build/outputs/apk/release/puff-<base>-release.apk`；发版脚本按同一规则取包并校验
 - 发版脚本按 `baseVersion*` 写入并用 aapt 断言 APK 的 versionCode/versionName 与入参一致
 
 ## 签名
